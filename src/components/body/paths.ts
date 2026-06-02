@@ -34,7 +34,11 @@ export interface BodyRegion {
 export function lerpPath(a: string, b: string, t: number): string {
   const aN = a.match(/-?\d+\.?\d*/g)?.map(Number) ?? [];
   const bN = b.match(/-?\d+\.?\d*/g)?.map(Number) ?? [];
-  if (aN.length !== bN.length) return a;
+  // Paths with a different number of control points can't be number-lerped.
+  // Snap at the midpoint (each path is individually valid) rather than always
+  // returning `a` — the latter froze regions like `core`, whose `fat` variant
+  // has extra bezier points, at their base shape for all BF > 20%.
+  if (aN.length !== bN.length) return t < 0.5 ? a : b;
   let idx = 0;
   return a.replace(/-?\d+\.?\d*/g, () => {
     const v = aN[idx] + (bN[idx] - aN[idx]) * t;

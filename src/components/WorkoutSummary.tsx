@@ -166,11 +166,13 @@ export function WorkoutSummary({
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.sealButton}
+          style={[styles.sealButton, totalSets === 0 && styles.sealButtonDisabled]}
           onPress={onFinish}
+          disabled={totalSets === 0}
           activeOpacity={0.8}
           accessibilityLabel="Seal workout"
           accessibilityRole="button"
+          accessibilityState={{ disabled: totalSets === 0 }}
         >
           <Text style={styles.sealButtonText}>SEAL ✓</Text>
         </TouchableOpacity>
@@ -364,6 +366,9 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     alignItems: "center",
     justifyContent: "center",
+  },
+  sealButtonDisabled: {
+    opacity: 0.35,
   },
   sealButtonText: {
     fontFamily: fonts.display,

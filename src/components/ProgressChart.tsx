@@ -6,7 +6,9 @@ import { estimateOneRepMax } from "../hooks/useOneRepMax";
 import { colors, fonts } from "../theme";
 
 interface ProgressChartProps {
-  exerciseKey: string;
+  /** One or more exercise keys in the lift group — plotted as a single merged
+   *  trend (max est-1RM per date) so the line matches the hero 1RM number. */
+  exerciseKeys: string[];
   history: WorkoutLogRow[];
   units: string;
   width?: number;
@@ -71,8 +73,8 @@ function formatDateShort(dateStr: string): string {
 const CHART_HEIGHT = 130;
 const PADDING = { top: 10, bottom: 20, left: 0, right: 0 };
 
-export function ProgressChart({ exerciseKey, history, units, width: screenWidth }: ProgressChartProps) {
-  const data = getChartDataPoints(exerciseKey, history);
+export function ProgressChart({ exerciseKeys, history, units, width: screenWidth }: ProgressChartProps) {
+  const data = getGroupedChartDataPoints(exerciseKeys, history);
 
   if (data.length === 0) {
     return (

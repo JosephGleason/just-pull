@@ -177,14 +177,28 @@ const PERSIST_KEYS = [
 ];
 
 export async function clearLocalStores() {
-  // Clear in-memory collection observables FIRST while Legend-State
-  // metadata is still in AsyncStorage.  The caller is responsible for
-  // ensuring Supabase rows are already deleted before calling this, so
-  // any sync triggered by the .set() calls is a harmless no-op.
+  // IMPORTANT: callers MUST null auth$.uid (e.g. via signOut) BEFORE invoking
+  // this, so the `waitFor: auth$.uid` gate is closed and none of the .set()
+  // calls below dispatch writes/deletes against the (now previous) user's
+  // live Supabase rows — notably current_session$, which is configured for a
+  // hard DELETE on set().
+  //
+  // Reset BOTH the collection observables AND the single-row observables.
+  // The single-row ones (profile$, nutrition$, cycle_state$, current_session$)
+  // are module-level singletons that otherwise retain the previous user's data
+  // after sign-out: routing in app/_layout.tsx reads profile$.onboarding_complete
+  // and the Today screen reads cycle_state$/current_session$, so a stale value
+  // could route a new user past onboarding and briefly leak the prior account's
+  // data.  Use `undefined` (not null) so is_ready$/routing treat them as
+  // "not loaded" rather than as a deletion intent.
   weights$.set({} as any);
   increments$.set({} as any);
   workouts$.set({} as any);
   body_log$.set({} as any);
+  profile$.set(undefined as any);
+  nutrition$.set(undefined as any);
+  cycle_state$.set(undefined as any);
+  current_session$.set(undefined as any);
   // Then wipe AsyncStorage to remove Legend-State metadata and any
   // pending retrySync queue.
   await AsyncStorage.multiRemove(PERSIST_KEYS);

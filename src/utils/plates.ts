@@ -75,11 +75,20 @@ export function calculatePlates(
 
 export function formatPlatesPerSide(plates: PlateInfo[]): string {
   if (plates.length === 0) return "";
-  const counts: Record<number, number> = {};
+  // `plates` arrives in greedy heaviest-first loading order.  Aggregate
+  // consecutive equal weights while iterating so the displayed order matches
+  // how the bar is actually loaded.  (Object.entries() would re-sort numeric
+  // keys ascending and shove fractional plates to the end — see plates.test.)
+  const groups: { weight: number; count: number }[] = [];
   for (const p of plates) {
-    counts[p.weight] = (counts[p.weight] ?? 0) + 1;
+    const last = groups[groups.length - 1];
+    if (last && last.weight === p.weight) {
+      last.count++;
+    } else {
+      groups.push({ weight: p.weight, count: 1 });
+    }
   }
-  return Object.entries(counts)
-    .map(([w, count]) => (count > 1 ? `${count}×${w}` : `${w}`))
+  return groups
+    .map(({ weight, count }) => (count > 1 ? `${count}×${weight}` : `${weight}`))
     .join(" + ");
 }

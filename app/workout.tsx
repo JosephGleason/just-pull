@@ -197,10 +197,13 @@ export default function WorkoutScreen() {
 
   const isChinups = currentExercise?.key.startsWith("chinups") ?? false;
 
-  // Warmup logic: show for first set of non-black exercises
+  // Warmup logic: show for first set of non-black exercises.  Exclude chinups —
+  // their stored weight is *added* load (not absolute barbell weight), so a
+  // 45 lb "empty bar" + percentage barbell ramp is meaningless for a pull-up.
   const showWarmup =
     currentSetIndex === 0 &&
     currentExercise?.type !== "black" &&
+    !isChinups &&
     !warmupDismissed[currentExerciseIndex];
 
   const barWeight = (profile?.units ?? "lb") === "kg" ? 20 : 45;
@@ -428,6 +431,7 @@ export default function WorkoutScreen() {
         secondsLeft={timer.secondsLeft}
         totalDuration={timer.totalDuration}
         isRunning={timer.isRunning}
+        isComplete={timer.isComplete}
         progress={timer.progress}
         onDismiss={handleTimerDismiss}
         onAdjust={handleTimerAdjust}

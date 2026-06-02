@@ -40,6 +40,10 @@ export function getTargetWeight(
   return w.working;
 }
 
+export function countLoggedSets(exercises: ExerciseLog[]): number {
+  return exercises.reduce((sum, ex) => sum + ex.sets.length, 0);
+}
+
 export function buildSessionExercises(
   cycleState: CycleStateInput,
   weights: Record<string, ExerciseWeightInput>
@@ -65,11 +69,18 @@ export function buildSessionExercises(
 
 export function useWorkout() {
   const lastSessionSnapshotRef = useRef<CurrentSessionData | null>(null);
+  // weights$ snapshots so a mid-session failPr write can be rolled back:
+  //   - lastWeightsSnapshotRef: weights before the most recent logSet (undo)
+  //   - sessionStartWeightsRef: weights when the session began (discard)
+  const lastWeightsSnapshotRef = useRef<Record<string, ExerciseWeightInput> | null>(null);
+  const sessionStartWeightsRef = useRef<Record<string, ExerciseWeightInput> | null>(null);
+
   const startWorkout = () => {
     const cycleState = cycle_state$.get();
     if (!cycleState) return;
 
     const currentWeights = weights$.get() ?? {};
+    sessionStartWeightsRef.current = { ...currentWeights };
     const exercises = buildSessionExercises(cycleState, currentWeights);
     const sessionData: CurrentSessionData = {
       started_at: new Date().toISOString(),
@@ -87,7 +98,9 @@ export function useWorkout() {
 
     const currentData = sessionRow.data;
 
-    // Snapshot before mutation so undoLastSet can restore
+    // Snapshot before mutation so undoLastSet can restore.  Capture weights$
+    // too: failPr may mutate it immediately after this logSet, and undo must
+    // roll that back along with the logged set.
     lastSessionSnapshotRef.current = {
       ...currentData,
       exercises: currentData.exercises.map((ex: ExerciseLog) => ({
@@ -95,6 +108,7 @@ export function useWorkout() {
         sets: [...ex.sets],
       })),
     };
+    lastWeightsSnapshotRef.current = { ...(weights$.get() ?? {}) };
 
     const updatedExercises = currentData.exercises.map((ex: ExerciseLog, i: number) => {
       if (i !== exerciseIndex) return ex;
@@ -109,6 +123,11 @@ export function useWorkout() {
   const undoLastSet = () => {
     if (!lastSessionSnapshotRef.current) return false;
     current_session$.data.set(lastSessionSnapshotRef.current);
+    // Roll back any failPr mutation that accompanied the undone set.
+    if (lastWeightsSnapshotRef.current) {
+      weights$.set(lastWeightsSnapshotRef.current);
+      lastWeightsSnapshotRef.current = null;
+    }
     lastSessionSnapshotRef.current = null;
     return true;
   };
@@ -125,6 +144,15 @@ export function useWorkout() {
     if (!sessionRow?.data || !cycleState) return;
 
     const currentData = sessionRow.data;
+
+    // Nothing was actually performed (every exercise skipped / zero sets).
+    // Treat as a discard: don't write an empty log or advance the cycle, which
+    // would consume the training day and penalise still-pending PRs.
+    if (countLoggedSets(currentData.exercises) === 0) {
+      discardWorkout();
+      return;
+    }
+
     const currentWeights = weights$.get() ?? {};
     const uid = auth$.uid.get();
 
@@ -178,6 +206,13 @@ export function useWorkout() {
   };
 
   const discardWorkout = () => {
+    // Roll back any failPr mutations made during the session so a discarded
+    // workout leaves no orphaned "failed" PR status behind.
+    if (sessionStartWeightsRef.current) {
+      weights$.set(sessionStartWeightsRef.current);
+      sessionStartWeightsRef.current = null;
+    }
+    lastWeightsSnapshotRef.current = null;
     current_session$.set(null as any);
   };
 

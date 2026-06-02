@@ -14,6 +14,7 @@ interface RestTimerProps {
   secondsLeft: number;
   totalDuration: number;
   isRunning: boolean;
+  isComplete?: boolean;
   progress: number;
   onDismiss: () => void;
   onAdjust: (seconds: number) => void;
@@ -25,6 +26,7 @@ export function RestTimer({
   secondsLeft,
   totalDuration,
   isRunning,
+  isComplete = false,
   progress,
   onDismiss,
   onAdjust,
@@ -59,7 +61,10 @@ export function RestTimer({
     }
   }, [isUrgent, pulseAnim]);
 
-  if (!isRunning && secondsLeft <= 0) return null;
+  // Stay mounted while running OR while showing the completed "ready" state,
+  // so a naturally-finished timer doesn't blank out the instant it hits 0 —
+  // the user gets to see and tap the green CONTINUE confirmation.
+  if (!isRunning && !isComplete && secondsLeft <= 0) return null;
 
   // Progress bar: shrinks from 100% to 0%
   const widthPercent = Math.min(progress * 100, 100);

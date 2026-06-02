@@ -154,12 +154,20 @@ export function PlateCalculator({
               {/* Plate summary list */}
               <View style={styles.summaryList}>
                 {(() => {
-                  const counts: Record<number, number> = {};
+                  // Aggregate consecutive equal weights in greedy loading order
+                  // so the summary list matches the barbell diagram above it
+                  // (Object.entries would re-sort numeric keys ascending).
+                  const groups: { weight: number; count: number }[] = [];
                   for (const p of plates) {
-                    counts[p.weight] = (counts[p.weight] ?? 0) + 1;
+                    const last = groups[groups.length - 1];
+                    if (last && last.weight === p.weight) {
+                      last.count++;
+                    } else {
+                      groups.push({ weight: p.weight, count: 1 });
+                    }
                   }
-                  return Object.entries(counts).map(([w, count]) => (
-                    <View key={w} style={styles.summaryRow}>
+                  return groups.map(({ weight, count }) => (
+                    <View key={weight} style={styles.summaryRow}>
                       <View
                         style={[
                           styles.summaryDot,
@@ -167,13 +175,13 @@ export function PlateCalculator({
                             backgroundColor:
                               (units === "kg"
                                 ? KG_PLATE_COLORS
-                                : LB_PLATE_COLORS)[Number(w)] ??
+                                : LB_PLATE_COLORS)[weight] ??
                               colors.textTertiary,
                           },
                         ]}
                       />
                       <Text style={styles.summaryText}>
-                        {w} {units}
+                        {weight} {units}
                       </Text>
                       <Text style={styles.summaryCount}>x{count}</Text>
                     </View>

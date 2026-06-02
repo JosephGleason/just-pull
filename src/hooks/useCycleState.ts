@@ -39,36 +39,47 @@ export function resetPrsForNewCycle(
 
     if (cycle_number === 1) {
       updated[key] = { exercise_key: key, working: w.working, pr: null, pr_status: null, fail_count: 0 };
-    } else {
-      if (w.pr_status === "succeeded") {
+    } else if (w.pr_status === "succeeded") {
+      updated[key] = {
+        exercise_key: key,
+        working: w.pr!,
+        pr: w.pr! + (increments[key]?.increment ?? 5),
+        pr_status: "pending",
+        fail_count: 0,
+      };
+    } else if (w.pr_status === "failed") {
+      const newFailCount = (w.fail_count ?? 0) + 1;
+      if (newFailCount >= 2) {
+        const reduced = Math.round(w.working * 0.9 / 2.5) * 2.5;
         updated[key] = {
           exercise_key: key,
-          working: w.pr!,
-          pr: w.pr! + (increments[key]?.increment ?? 5),
+          working: reduced,
+          pr: reduced + (increments[key]?.increment ?? 5),
           pr_status: "pending",
           fail_count: 0,
         };
       } else {
-        const newFailCount = (w.fail_count ?? 0) + 1;
-        if (newFailCount >= 2) {
-          const reduced = Math.round(w.working * 0.9 / 2.5) * 2.5;
-          updated[key] = {
-            exercise_key: key,
-            working: reduced,
-            pr: reduced + (increments[key]?.increment ?? 5),
-            pr_status: "pending",
-            fail_count: 0,
-          };
-        } else {
-          updated[key] = {
-            exercise_key: key,
-            working: w.working,
-            pr: w.working + (increments[key]?.increment ?? 5),
-            pr_status: "pending",
-            fail_count: newFailCount,
-          };
-        }
+        updated[key] = {
+          exercise_key: key,
+          working: w.working,
+          pr: w.working + (increments[key]?.increment ?? 5),
+          pr_status: "pending",
+          fail_count: newFailCount,
+        };
       }
+    } else {
+      // pr_status is "pending" or null: the lift was never resolved this cycle
+      // (skipped / never given a PR-flagged set).  It was NOT failed, so carry
+      // the attempt forward unchanged — do not increment fail_count or drop the
+      // working weight.  Preserve the existing PR target (or seed one if absent
+      // so finishWorkout's `pr !== null` guard still holds).
+      updated[key] = {
+        exercise_key: key,
+        working: w.working,
+        pr: w.pr ?? w.working + (increments[key]?.increment ?? 5),
+        pr_status: "pending",
+        fail_count: w.fail_count ?? 0,
+      };
     }
   }
   return updated;

@@ -115,6 +115,30 @@ describe("resetPrsForNewCycle", () => {
     expect(result.bench_4.fail_count).toBe(0);
   });
 
+  test("unresolved (skipped) pending PR carries forward without penalty", () => {
+    // A compound skipped for a whole cycle stays "pending" — it was never
+    // actually failed, so it must NOT increment fail_count or drop the weight.
+    const weights: Record<string, ExerciseWeightInput> = {
+      bench_4: { exercise_key: "bench_4", working: 135, pr: 140, pr_status: "pending", fail_count: 0 },
+    };
+    const result = resetPrsForNewCycle(weights, { bench_4: { increment: 5 } }, 3);
+    expect(result.bench_4.working).toBe(135);
+    expect(result.bench_4.pr).toBe(140);
+    expect(result.bench_4.pr_status).toBe("pending");
+    expect(result.bench_4.fail_count).toBe(0);
+  });
+
+  test("skipping twice does NOT trigger a deload weight drop", () => {
+    // fail_count carried from a prior skip must not combine with a new skip to
+    // cross the >=2 deload threshold the way two real failures would.
+    const weights: Record<string, ExerciseWeightInput> = {
+      bench_4: { exercise_key: "bench_4", working: 135, pr: 140, pr_status: "pending", fail_count: 1 },
+    };
+    const result = resetPrsForNewCycle(weights, { bench_4: { increment: 5 } }, 4);
+    expect(result.bench_4.working).toBe(135); // NOT reduced to 122.5
+    expect(result.bench_4.fail_count).toBe(1); // carried, not incremented
+  });
+
   test("defaults to 5lb increment when not configured", () => {
     const weights: Record<string, ExerciseWeightInput> = {
       bench_4: { exercise_key: "bench_4", working: 135, pr: null, pr_status: null, fail_count: 0 },

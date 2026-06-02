@@ -192,7 +192,7 @@ export default function ProgressScreen() {
         {/* Chart */}
         <View style={styles.chartWrap}>
           <ProgressChart
-            exerciseKey={(selectedGroup.keys as unknown as string[])[0]}
+            exerciseKeys={selectedGroup.keys as unknown as string[]}
             history={history}
             units={units}
             width={screenWidth}

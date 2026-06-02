@@ -121,6 +121,33 @@ describe("useTimer", () => {
     expect(Haptics.notificationAsync).toHaveBeenCalled();
   });
 
+  test("natural completion sets isComplete so the overlay can stay mounted", () => {
+    const { result } = renderTimerHook();
+    act(() => result.current.start(3));
+    act(() => jest.advanceTimersByTime(4000));
+    expect(result.current.isComplete).toBe(true);
+    expect(result.current.isRunning).toBe(false);
+  });
+
+  test("dismiss clears isComplete so the overlay unmounts", () => {
+    const { result } = renderTimerHook();
+    act(() => result.current.start(3));
+    act(() => jest.advanceTimersByTime(4000));
+    expect(result.current.isComplete).toBe(true);
+    act(() => result.current.dismiss());
+    expect(result.current.isComplete).toBe(false);
+  });
+
+  test("start resets isComplete from a prior completed timer", () => {
+    const { result } = renderTimerHook();
+    act(() => result.current.start(3));
+    act(() => jest.advanceTimersByTime(4000));
+    expect(result.current.isComplete).toBe(true);
+    act(() => result.current.start(60));
+    expect(result.current.isComplete).toBe(false);
+    expect(result.current.isRunning).toBe(true);
+  });
+
   test("foreground resume updates time correctly", () => {
     const { result } = renderTimerHook();
     act(() => result.current.start(60));

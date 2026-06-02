@@ -38,6 +38,19 @@ describe("generateWarmupSets", () => {
     expect(sets).toEqual([]);
   });
 
+  test("working weight just above bar never prescribes a set below the empty bar", () => {
+    // ww=50, bar=45: 50%→25 (skipped), 70%→35, 85%→45.
+    // The old code pushed the 35lb "70%" set below the 45lb empty bar.
+    const sets = generateWarmupSets(50, 45);
+    // No set may be lighter than the empty bar, and the list must ascend.
+    for (const s of sets) {
+      expect(s.weight).toBeGreaterThanOrEqual(45);
+    }
+    const weightsOnly = sets.map((s) => s.weight);
+    const ascending = [...weightsOnly].sort((a, b) => a - b);
+    expect(weightsOnly).toEqual(ascending);
+  });
+
   test("kg bar weight (20kg) works correctly", () => {
     const sets = generateWarmupSets(100, 20);
     // 50%: Math.round(100 * 0.5 / 5) * 5 = 50

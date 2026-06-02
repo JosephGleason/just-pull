@@ -619,8 +619,13 @@ export default function SettingsScreen() {
           }
           await supabase.from("profiles").update({ onboarding_complete: false }).eq("id", uid);
         }
-        await clearLocalStores();
+        // Sign out first so auth$.uid is null and the sync gate is closed
+        // before we reset the in-memory observables (otherwise resetting the
+        // single-row stores could dispatch writes/deletes against the user's
+        // live rows).
         await signOut();
+        auth$.uid.set(null);
+        await clearLocalStores();
       } catch {
         Alert.alert("Error", "Failed to clear data. Please check your connection and try again.");
       }
@@ -644,8 +649,12 @@ export default function SettingsScreen() {
   // Sign out
   function handleSignOut() {
     const doSignOut = async () => {
-      await clearLocalStores();
+      // Sign out first so the sync gate closes (auth$.uid → null) before we
+      // reset the in-memory observables; otherwise clearing the single-row
+      // stores could dispatch writes/deletes against this user's live rows.
       await signOut();
+      auth$.uid.set(null);
+      await clearLocalStores();
     };
     if (Platform.OS === "web") {
       if (window.confirm("Are you sure you want to sign out?")) {
