@@ -10,6 +10,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Lint:** `npm run lint` (runs `expo lint`)
 - **Type check:** `npx tsc --noEmit`
 
+### Deployment (EAS Update / OTA)
+
+The app ships via **EAS Update** (`expo-updates`, project owner `josephgleason`). Most changes are JS-only and go out over-the-air — no reinstall:
+
+- **JS/asset changes:** `npx eas update --channel production --message "..."` — published JS is fetched on the next app launch and applied on the launch after that (two cold starts).
+- **Native changes** (new native module, plugin or `app.json` native config): rebuild with `npx eas build --platform android --profile production`.
+- **runtimeVersion is `appVersion`** (= `app.json` `version`, currently `1.0.0`). An OTA update only lands on installed builds whose version matches — do **not** bump `version` without also rebuilding the APK, or existing installs stop receiving updates. (The Settings footer "V2.1.0" is a cosmetic string, unrelated.)
+- DB/RLS changes are server-side (Supabase) and take effect immediately for all clients with no app update.
+
 ## Architecture
 
 Expo Router app (SDK 54, React Native 0.81) implementing a weightlifting tracker for the Lvysaur Intermediate Aesthetic Routine. Uses file-based routing with the React Compiler experiment enabled.
@@ -39,6 +48,10 @@ Single-row tables (`profile$`, `nutrition$`, `cycle_state$`, `current_session$`)
 
 `current_session$` intentionally disables soft deletes — `set(null)` issues a hard DELETE so other devices receive the Realtime DELETE event.
 
+**Sync gotchas:**
+- **Sign-out / clear-data ordering** — `clearLocalStores()` (`src/lib/store.ts`) resets *all* observables including the single-row ones (`profile$`, `nutrition$`, `cycle_state$`, `current_session$`); otherwise their module-level values leak the previous user's data into routing/screens after a sign-out. Callers **must null `auth$.uid` (sign out) before calling it** so the `waitFor: auth$.uid` gate is closed and the resets don't dispatch writes/deletes against the previous user's live rows (notably `current_session$`'s hard DELETE).
+- **Realtime + non-PK keys** — `weights$` is keyed by `exercise_key` (a non-PK column), so realtime DELETE events (which carry only the PK by default) can't resolve the local row unless the table is set to `REPLICA IDENTITY FULL`. Any realtime collection keyed by a non-PK field needs this on its Postgres table.
+
 ### Auth
 
 Supabase Auth with email/password (`src/lib/auth.ts`). An `auth$` observable holds `{ uid, loading }` and gates all data sync via `waitFor: auth$.uid`. The root layout (`app/_layout.tsx`) reads `auth$`, `profile$`, and `is_ready$` to route between `auth.tsx`, `onboarding.tsx`, and the main tabs.
@@ -53,8 +66,8 @@ Supabase Auth with email/password (`src/lib/auth.ts`). An `auth$` observable hol
 
 ### Key Hooks
 
-- `useWorkout` — workout lifecycle (start, log sets, PR tracking, finish/discard)
-- `useCycleState` — advances day/week/cycle state, triggers deloads
+- `useWorkout` — workout lifecycle (start, log sets, PR tracking, finish/discard). `finishWorkout` is the **commit point**: it persists PR pass/fail, advances the cycle, and (on a cycle boundary) resets PRs. A finish with zero logged sets is a no-op discard (doesn't consume the day). `failPr` mutates `weights$` mid-session for the live working-weight backoff; `undoLastSet`/`discardWorkout` snapshot and restore `weights$` so that mutation rolls back.
+- `useCycleState` — advances day/week/cycle state, triggers deloads. `resetPrsForNewCycle` only penalizes `pr_status === "failed"`; a `pending` lift (skipped / never attempted) carries forward unchanged — it must **not** be treated as a failed PR.
 - `useOneRepMax` — Epley formula 1RM estimation from AMRAP sets
 - `useBodyModel` — maps workout history to per-muscle fatigue scores for the body visualization
 - `useWarmup` — generates warmup set progressions for compounds
