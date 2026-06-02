@@ -437,6 +437,38 @@ export default function SettingsScreen() {
     []
   );
 
+  // Nutrition preview for the nutrition modal.  Computed BEFORE the loading
+  // guard below so the hook order stays stable across the hydrating→loaded
+  // transition (profile may briefly be undefined on a cold load). Using
+  // profile?.units avoids depending on the post-guard safeProfile.
+  const nutritionPreview = useMemo(
+    () => calculateNutrition(nutritionForm, profile?.units ?? "lb"),
+    [nutritionForm, profile?.units]
+  );
+
+  // Pending action to run after a modal close animation completes.
+  // We store the callback in a ref and trigger it via useEffect when
+  // the modal visibility state changes to false, avoiding setTimeout races.
+  const pendingModalActionRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (!showNutritionModal && pendingModalActionRef.current) {
+      const action = pendingModalActionRef.current;
+      pendingModalActionRef.current = null;
+      // requestAnimationFrame ensures the modal's close animation has
+      // completed and the next frame is rendered before opening a new modal.
+      requestAnimationFrame(action);
+    }
+  }, [showNutritionModal]);
+
+  useEffect(() => {
+    if (!showWeightsModal && pendingModalActionRef.current) {
+      const action = pendingModalActionRef.current;
+      pendingModalActionRef.current = null;
+      requestAnimationFrame(action);
+    }
+  }, [showWeightsModal]);
+
   // -- guard --
   if (isLoading || !profile || !cycleState) {
     return (
@@ -676,35 +708,6 @@ export default function SettingsScreen() {
 
   // Cache auth uid
   const uid = auth$.uid.get();
-
-  // Nutrition preview (replaces IIFE in modal)
-  const nutritionPreview = useMemo(
-    () => calculateNutrition(nutritionForm, safeProfile.units),
-    [nutritionForm, safeProfile.units]
-  );
-
-  // Pending action to run after a modal close animation completes.
-  // We store the callback in a ref and trigger it via useEffect when
-  // the modal visibility state changes to false, avoiding setTimeout races.
-  const pendingModalActionRef = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
-    if (!showNutritionModal && pendingModalActionRef.current) {
-      const action = pendingModalActionRef.current;
-      pendingModalActionRef.current = null;
-      // requestAnimationFrame ensures the modal's close animation has
-      // completed and the next frame is rendered before opening a new modal.
-      requestAnimationFrame(action);
-    }
-  }, [showNutritionModal]);
-
-  useEffect(() => {
-    if (!showWeightsModal && pendingModalActionRef.current) {
-      const action = pendingModalActionRef.current;
-      pendingModalActionRef.current = null;
-      requestAnimationFrame(action);
-    }
-  }, [showWeightsModal]);
 
   function closeNutritionThen(fn: () => void) {
     pendingModalActionRef.current = fn;
