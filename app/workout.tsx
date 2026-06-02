@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef, useMemo } from "react";
-import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity } from "react-native";
+import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity, Alert, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useWorkout, getTargetWeight, getTargetSets } from "../src/hooks/useWorkout";
@@ -338,6 +338,26 @@ export default function WorkoutScreen() {
     router.replace("/(tabs)");
   }, [discardWorkout, router]);
 
+  // Discard from the active screen, gated behind a confirm so it isn't a
+  // fat-finger hazard.  discardWorkout() clears the session without advancing
+  // the cycle or writing a log.
+  const confirmDiscard = useCallback(() => {
+    if (Platform.OS === "web") {
+      if (window.confirm("Discard workout? Your progress this session will be lost.")) {
+        handleDiscard();
+      }
+    } else {
+      Alert.alert(
+        "Discard Workout",
+        "Your progress this session will be lost.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Discard", style: "destructive", onPress: () => handleDiscard() },
+        ]
+      );
+    }
+  }, [handleDiscard]);
+
   const handleTimerDismiss = useCallback(() => {
     timer.dismiss();
   }, [timer]);
@@ -401,12 +421,23 @@ export default function WorkoutScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-      {elapsedTime ? (
-        <View style={styles.statusStrip}>
-          <Text style={styles.statusLabel}>● SESSION · LIVE</Text>
-          <Text style={styles.elapsedTime}>{elapsedTime}</Text>
+      <View style={styles.statusStrip}>
+        <Text style={styles.statusLabel}>● SESSION · LIVE</Text>
+        <View style={styles.statusRight}>
+          {elapsedTime ? (
+            <Text style={styles.elapsedTime}>{elapsedTime}</Text>
+          ) : null}
+          <TouchableOpacity
+            onPress={confirmDiscard}
+            hitSlop={12}
+            accessibilityLabel="Discard workout"
+            accessibilityRole="button"
+            style={styles.discardActive}
+          >
+            <Text style={styles.discardActiveText}>DISCARD</Text>
+          </TouchableOpacity>
         </View>
-      ) : null}
+      </View>
 
       <ExerciseProgressStrip
         exercises={exercises}
@@ -518,6 +549,23 @@ const styles = StyleSheet.create({
     fontSize: 10,
     letterSpacing: 1.6,
     textAlign: "right",
+  },
+  statusRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+  },
+  discardActive: {
+    borderWidth: 1,
+    borderColor: colors.hairlineStrong,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+  },
+  discardActiveText: {
+    color: colors.textTertiary,
+    fontFamily: fonts.mono,
+    fontSize: 10,
+    letterSpacing: 1.6,
   },
   undoToast: {
     marginHorizontal: spacing.md,

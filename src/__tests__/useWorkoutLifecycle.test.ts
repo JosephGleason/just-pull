@@ -112,6 +112,18 @@ describe("useWorkout failPr rollback", () => {
     expect(weights$.deadlift_4.get().pr_status).toBe("pending");
   });
 
+  test("discard clears the session without advancing the cycle or writing a workout", () => {
+    // Contract the active-screen Discard button relies on.
+    const r = renderWorkout();
+    act(() => r.current.startWorkout());
+    act(() => r.current.logSet(0, goodSet));
+    act(() => r.current.discardWorkout());
+
+    expect(current_session$.get()).toBeNull();
+    expect(cycle_state$.get().next_day).toBe(1); // unchanged
+    expect(Object.keys(workouts$.get())).toHaveLength(0);
+  });
+
   test("discard after a failed PR restores pre-session weights", () => {
     const r = renderWorkout();
     act(() => r.current.startWorkout());
