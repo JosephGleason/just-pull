@@ -14,6 +14,7 @@ import { useSelector } from "@legendapp/state/react";
 import { profile$, cycle_state$, weights$, current_session$, nutrition$, workouts$ } from "../../src/lib/store";
 import { getProgramDay, getSetsForWeek } from "../../src/program";
 import { getTargetWeight } from "../../src/hooks/useWorkout";
+import { computeLayoffReturn } from "../../src/layoffReturn";
 import { calculateNutrition } from "../../src/hooks/useNutrition";
 import { ExerciseCard } from "../../src/components/ExerciseCard";
 import { NutritionCard } from "../../src/components/NutritionCard";
@@ -73,18 +74,30 @@ export default function TodayScreen() {
     day: "numeric",
   }).toUpperCase(), []);
 
-  const inactivity = useMemo(() => {
+  // Return-from-layoff easing: reduces *weight* and ramps it back over weeks.
+  // Entirely separate from the program's every-6th-cycle deload (which cuts
+  // sets, via is_deload) — these two must never be conflated.  Derived from
+  // workout history, so it self-activates after a >=21-day gap and self-clears
+  // once the ramp reaches 100%.
+  const layoff = useMemo(
+    () =>
+      computeLayoffReturn(
+        Object.values(workoutsRecord).map((w) => w.date),
+        new Date()
+      ),
+    [workoutsRecord]
+  );
+  const daysSince = useMemo(() => {
     const workouts = Object.values(workoutsRecord);
-    if (workouts.length === 0) return { daysSince: 0, shouldPrompt: false };
-    const latest = workouts.reduce((max, w) => w.date > max ? w.date : max, workouts[0].date);
-    const daysSince = Math.floor((Date.now() - new Date(latest).getTime()) / MS_PER_DAY);
-    return { daysSince, shouldPrompt: daysSince >= 14 && !cycleState.is_deload };
-  }, [workoutsRecord, cycleState.is_deload]);
-
-  const handleActivateDeload = () => {
-    cycle_state$.is_deload.set(true);
-    setDeloadDismissed(true);
-  };
+    if (workouts.length === 0) return 0;
+    const latest = workouts.reduce(
+      (max, w) => (w.date > max ? w.date : max),
+      workouts[0].date
+    );
+    return Math.floor((Date.now() - new Date(latest).getTime()) / MS_PER_DAY);
+  }, [workoutsRecord]);
+  const rampWeeks = layoff.severity === "extended" ? 4 : 3;
+  const layoffPct = Math.round(layoff.factor * 100);
 
   const weekVolume = useMemo(() => {
     const now = new Date();
@@ -108,15 +121,17 @@ export default function TodayScreen() {
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top }]}
       >
-        {/* INACTIVITY DELOAD PROMPT */}
-        {inactivity.shouldPrompt && !deloadDismissed && (
+        {/* RETURN-FROM-LAYOFF EASING (weight reduction, auto-ramps back) */}
+        {layoff.active && !deloadDismissed && (
           <View style={styles.inactivityBanner}>
             <View style={styles.inactivityContent}>
               <Text style={styles.inactivityLabel}>
-                {inactivity.daysSince} DAYS SINCE LAST SESSION
+                EASING BACK · {daysSince} DAYS OFF
               </Text>
               <Text style={styles.inactivityBody}>
-                After 2+ weeks off, a deload week helps you ease back in safely.
+                Weights set to {layoffPct}% to ease back in safely (week{" "}
+                {layoff.weeksIn + 1} of {rampWeeks}). They ramp to 100%
+                automatically — log heavier if you feel good.
               </Text>
             </View>
             <View style={styles.inactivityActions}>
@@ -124,13 +139,7 @@ export default function TodayScreen() {
                 style={styles.inactivityDismiss}
                 onPress={() => setDeloadDismissed(true)}
               >
-                <Text style={styles.inactivityDismissText}>SKIP</Text>
-              </Pressable>
-              <Pressable
-                style={styles.inactivityAccept}
-                onPress={handleActivateDeload}
-              >
-                <Text style={styles.inactivityAcceptText}>DELOAD THIS WEEK</Text>
+                <Text style={styles.inactivityDismissText}>DISMISS</Text>
               </Pressable>
             </View>
           </View>
@@ -182,7 +191,7 @@ export default function TodayScreen() {
             cycleState.week_number,
             cycleState.is_deload
           );
-          const weight = getTargetWeight(exercise.key, weights, cycleState);
+          const weight = getTargetWeight(exercise.key, weights, cycleState, layoff.factor);
           const isResting = sets === 0;
 
           return (

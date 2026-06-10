@@ -7,6 +7,7 @@ import { useTimer } from "../src/hooks/useTimer";
 import { useSelector } from "@legendapp/state/react";
 import { profile$, cycle_state$, weights$, current_session$, workouts$ } from "../src/lib/store";
 import { getProgramDay, getSetsForWeek } from "../src/program";
+import { computeLayoffReturn } from "../src/layoffReturn";
 import { SetLogger } from "../src/components/SetLogger";
 import { RestTimer } from "../src/components/RestTimer";
 import { ExerciseProgressStrip } from "../src/components/ExerciseProgressStrip";
@@ -28,6 +29,12 @@ export default function WorkoutScreen() {
   const history = useMemo(() =>
     Object.values(workoutsRecord).sort((a, b) => a.date.localeCompare(b.date)),
     [workoutsRecord]
+  );
+  // Return-from-layoff weight easing (separate from the program's set-cutting
+  // deload). Reduces the working-weight target and ramps it back over weeks.
+  const layoff = useMemo(
+    () => computeLayoffReturn(history.map((w) => w.date), new Date()),
+    [history]
   );
   const isLoading = !profile;
   const { startWorkout, logSet, undoLastSet, failPr, finishWorkout, discardWorkout } =
@@ -171,11 +178,13 @@ export default function WorkoutScreen() {
   // Target weight for current exercise
   const targetWeight =
     currentExercise && cycleState
-      ? getTargetWeight(currentExercise.key, weights, cycleState)
+      ? getTargetWeight(currentExercise.key, weights, cycleState, layoff.factor)
       : 0;
 
-  // Is this a PR attempt?
+  // Is this a PR attempt?  Never while easing back from a layoff — you're
+  // rebuilding at reduced load, not chasing a new max.
   const isPrAttempt =
+    !layoff.active &&
     cycleState !== null &&
     cycleState.cycle_number > 1 &&
     currentExercise?.type !== "black" &&

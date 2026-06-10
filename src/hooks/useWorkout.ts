@@ -4,6 +4,7 @@ import * as Haptics from "expo-haptics";
 import { batch } from "@legendapp/state";
 import { CurrentSessionData, ExerciseLog, SetLog, WorkoutLogInput, ProgramExercise, ExerciseWeightInput, CycleStateInput } from "../types";
 import { getProgramDay, getSetsForWeek } from "../program";
+import { applyLayoffFactor } from "../layoffReturn";
 import { advanceCycleState, resetPrsForNewCycle } from "./useCycleState";
 import { weights$, cycle_state$, current_session$, increments$, workouts$ } from "../lib/store";
 import { auth$ } from "../lib/auth";
@@ -21,11 +22,22 @@ export function getTargetSets(
 export function getTargetWeight(
   exerciseKey: string,
   weights: Record<string, ExerciseWeightInput>,
-  cycleState: CycleStateInput
+  cycleState: CycleStateInput,
+  // Temporary multiplier from a return-from-layoff ramp (1 = no reduction).
+  // Reduces the *displayed/target* load only — never mutates stored weights.
+  layoffFactor: number = 1
 ): number {
   const w = weights[exerciseKey];
   if (!w) return 0;
 
+  const base = baseTargetWeight(w, cycleState);
+  return applyLayoffFactor(base, layoffFactor);
+}
+
+function baseTargetWeight(
+  w: ExerciseWeightInput,
+  cycleState: CycleStateInput
+): number {
   // Black exercises (no PR tracking) — always return working weight
   if (w.pr_status === null) return w.working;
 
