@@ -36,7 +36,9 @@ export function ExerciseCard({
     ? `${sets}×${reps}+AMRAP`
     : `${sets}×${reps}`;
   const weightLabel = isChinups ? `+${weight}` : `${weight}`;
-  const unitLabel = units.toUpperCase();
+  // `units` can be momentarily undefined during the post-login profile
+  // hydration race; default it so a transient render doesn't crash the card.
+  const unitLabel = (units ?? "lb").toUpperCase();
 
   if (isResting) {
     return (
