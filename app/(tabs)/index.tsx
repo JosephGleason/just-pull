@@ -11,17 +11,18 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useSelector } from "@legendapp/state/react";
-import { profile$, cycle_state$, weights$, current_session$, nutrition$, workouts$ } from "../../src/lib/store";
-import { getProgramDay, getSetsForWeek } from "../../src/program";
-import { getTargetWeight } from "../../src/hooks/useWorkout";
+import { profile$, cycle_state$, weights$, current_session$, nutrition$ } from "../../src/lib/store";
+import { getProgramDay } from "../../src/program";
+import { liftTarget } from "../../src/targets";
+import { useToday, useWorkoutHistory } from "../../src/hooks/useWorkoutHistory";
 import { computeLayoffReturn } from "../../src/layoffReturn";
 import { calculateNutrition } from "../../src/hooks/useNutrition";
 import { ExerciseCard } from "../../src/components/ExerciseCard";
 import { BackupStatus } from "../../src/components/BackupStatus";
 import { NutritionCard } from "../../src/components/NutritionCard";
-import { ProfileRow, CycleStateInput, ExerciseWeightInput, NutritionInput, CurrentSessionData, CurrentSessionRow, WorkoutLogRow } from "../../src/types";
+import { ProfileRow, CycleStateInput, ExerciseWeightInput, NutritionInput, CurrentSessionData, CurrentSessionRow } from "../../src/types";
 import { colors, fonts, spacing } from "../../src/theme";
-import { MS_PER_DAY } from "../../src/utils/date";
+import { MS_PER_DAY, toDate } from "../../src/utils/date";
 
 function isChinupsKey(key: string) {
   return key.startsWith("chinups");
@@ -36,9 +37,32 @@ export default function TodayScreen() {
   const sessionRow = useSelector(current_session$) as CurrentSessionRow | null;
   const currentSession: CurrentSessionData | null = sessionRow?.data ?? null;
   const nutritionData = (useSelector(nutrition$) ?? null) as NutritionInput | null;
-  const workoutsRecord = (useSelector(workouts$) ?? {}) as Record<string, WorkoutLogRow>;
+  const history = useWorkoutHistory();
+  const today = useToday();
   const [showProgramInfo, setShowProgramInfo] = useState(false);
   const [deloadDismissed, setDeloadDismissed] = useState(false);
+  const dateStr = new Date(today + "T12:00:00").toLocaleDateString("en-US", {
+    month: "short", day: "numeric",
+  }).toUpperCase();
+  const layoff = useMemo(
+    () => computeLayoffReturn(history.map(w => w.date), toDate(today)),
+    [history, today]
+  );
+  const lastDate = history[history.length - 1]?.date;
+  const daysSince = lastDate ? (toDate(today).getTime() - toDate(lastDate).getTime()) / MS_PER_DAY : 0;
+  const rampWeeks = layoff.severity === "extended" ? 4 : 3;
+  const layoffPct = Math.round(layoff.factor * 100);
+  const weekVolume = useMemo(() => {
+    let thisWeek = 0;
+    let lastWeek = 0;
+    for (const w of history) {
+      const ago = (toDate(today).getTime() - toDate(w.date).getTime()) / MS_PER_DAY;
+      const sets = w.exercises.reduce((n, ex) => n + ex.sets.length, 0);
+      if (ago >= 0 && ago < 7) thisWeek += sets;
+      else if (ago >= 7 && ago < 14) lastWeek += sets;
+    }
+    return { thisWeek, delta: thisWeek - lastWeek };
+  }, [history, today]);
   const isLoading = !profile;
 
   if (isLoading) {
@@ -70,52 +94,6 @@ export default function TodayScreen() {
   const exerciseCount = programDay.exercises.length;
   const dayPadded = String(cycleState.next_day).padStart(2, "0");
   const todayLabel = cycleState.is_deload ? "DELOAD" : `DAY ${cycleState.next_day}`;
-  const dateStr = useMemo(() => new Date().toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  }).toUpperCase(), []);
-
-  // Return-from-layoff easing: reduces *weight* and ramps it back over weeks.
-  // Entirely separate from the program's every-6th-cycle deload (which cuts
-  // sets, via is_deload) — these two must never be conflated.  Derived from
-  // workout history, so it self-activates after a >=21-day gap and self-clears
-  // once the ramp reaches 100%.
-  const layoff = useMemo(
-    () =>
-      computeLayoffReturn(
-        Object.values(workoutsRecord).map((w) => w.date),
-        new Date()
-      ),
-    [workoutsRecord]
-  );
-  const daysSince = useMemo(() => {
-    const workouts = Object.values(workoutsRecord);
-    if (workouts.length === 0) return 0;
-    const latest = workouts.reduce(
-      (max, w) => (w.date > max ? w.date : max),
-      workouts[0].date
-    );
-    return Math.floor((Date.now() - new Date(latest).getTime()) / MS_PER_DAY);
-  }, [workoutsRecord]);
-  const rampWeeks = layoff.severity === "extended" ? 4 : 3;
-  const layoffPct = Math.round(layoff.factor * 100);
-
-  const weekVolume = useMemo(() => {
-    const now = new Date();
-    const sevenDaysAgo = new Date(now.getTime() - 7 * MS_PER_DAY);
-    const fourteenDaysAgo = new Date(now.getTime() - 14 * MS_PER_DAY);
-    let thisWeek = 0;
-    let lastWeek = 0;
-    for (const w of Object.values(workoutsRecord)) {
-      const d = new Date(w.date);
-      const sets = w.exercises.reduce((n, ex) => n + ex.sets.length, 0);
-      if (d >= sevenDaysAgo) thisWeek += sets;
-      else if (d >= fourteenDaysAgo) lastWeek += sets;
-    }
-    const delta = thisWeek - lastWeek;
-    return { thisWeek, delta };
-  }, [workoutsRecord]);
-
   return (
     <View style={styles.container}>
       <ScrollView
@@ -189,23 +167,20 @@ export default function TodayScreen() {
 
         {/* EXERCISE LIST */}
         {programDay.exercises.map((exercise, idx) => {
-          const sets = getSetsForWeek(
-            exercise,
-            cycleState.week_number,
-            cycleState.is_deload
-          );
-          const weight = getTargetWeight(exercise.key, weights, cycleState, layoff.factor);
-          const isResting = sets === 0;
+          const target = liftTarget(exercise, {
+            history, cycle: cycleState, factor: layoff.factor, units: profile.units, weights,
+          });
 
           return (
             <ExerciseCard
               key={exercise.key}
               name={exercise.name}
-              sets={sets}
+              sets={target.sets}
               reps={exercise.reps}
-              weight={weight}
+              weight={target.weight ?? 0}
+              suggestion={target}
               type={exercise.type}
-              isResting={isResting}
+              isResting={target.sets === 0}
               units={profile.units}
               isChinups={isChinupsKey(exercise.key)}
               index={idx}

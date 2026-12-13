@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from "react-nati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useSelector } from "@legendapp/state/react";
-import { workouts$, profile$ } from "../../src/lib/store";
+import { useWorkoutHistory } from "../../src/hooks/useWorkoutHistory";
+import { profile$ } from "../../src/lib/store";
 import { CalendarGrid } from "../../src/components/CalendarGrid";
 import { WorkoutLogRow } from "../../src/types";
 import { colors, fonts, forgeStyles } from "../../src/theme";
@@ -47,13 +48,9 @@ function formatDateLabel(dateStr: string): string {
 export default function HistoryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const workoutsRecord = (useSelector(workouts$) ?? {}) as Record<string, WorkoutLogRow>;
   const profile = useSelector(profile$) as { units: string } | undefined;
   const units = (profile?.units ?? "lb").toUpperCase();
-  const history = useMemo(
-    () => Object.values(workoutsRecord).sort((a, b) => a.date.localeCompare(b.date)),
-    [workoutsRecord]
-  );
+  const history = useWorkoutHistory();
 
   const now = new Date();
   const [currentMonth, setCurrentMonth] = useState(now.getMonth());

@@ -5,9 +5,10 @@ import { batch } from "@legendapp/state";
 import { CurrentSessionData, ExerciseLog, SetLog, WorkoutLogInput, ProgramExercise, ExerciseWeightInput, CycleStateInput } from "../types";
 import { getProgramDay, getSetsForWeek } from "../program";
 import { completedExercises, getSetTargets } from "../workoutProgress";
-import { applyLayoffFactor } from "../layoffReturn";
+export { getTargetWeight } from "../targets";
 import { advanceCycleState, resetPrsForNewCycle } from "./useCycleState";
 import { weights$, cycle_state$, current_session$, increments$, workouts$ } from "../lib/store";
+import { localDay } from "../utils/date";
 import { auth$ } from "../lib/auth";
 
 export function getTargetSets(
@@ -18,39 +19,6 @@ export function getTargetSets(
   const exercise = programExercises.find((e) => e.key === exerciseKey);
   if (!exercise) return 0;
   return getSetsForWeek(exercise, cycleState.week_number, cycleState.is_deload);
-}
-
-export function getTargetWeight(
-  exerciseKey: string,
-  weights: Record<string, ExerciseWeightInput>,
-  cycleState: CycleStateInput,
-  // Temporary multiplier from a return-from-layoff ramp (1 = no reduction).
-  // Reduces the *displayed/target* load only — never mutates stored weights.
-  layoffFactor: number = 1
-): number {
-  const w = weights[exerciseKey];
-  if (!w) return 0;
-
-  const base = baseTargetWeight(w, cycleState);
-  return applyLayoffFactor(base, layoffFactor);
-}
-
-function baseTargetWeight(
-  w: ExerciseWeightInput,
-  cycleState: CycleStateInput
-): number {
-  // Black exercises (no PR tracking) — always return working weight
-  if (w.pr_status === null) return w.working;
-
-  // Cycle 1 — always use working weight (PRs not yet set)
-  if (cycleState.cycle_number <= 1) return w.working;
-
-  // Cycle 2+: use PR weight if pending or succeeded, working weight otherwise
-  if ((w.pr_status === "pending" || w.pr_status === "succeeded") && w.pr !== null) {
-    return w.pr;
-  }
-
-  return w.working;
 }
 
 export function countLoggedSets(exercises: ExerciseLog[]): number {
@@ -188,14 +156,15 @@ export function useWorkout() {
         }
       });
 
+      const finished = new Date();
       const workoutLog: WorkoutLogInput = {
         id: Crypto.randomUUID(),
-        date: new Date().toISOString().split("T")[0],
+        date: localDay(finished),
         day: currentData.day,
         week: currentData.week,
         cycle: currentData.cycle,
         exercises: completed,
-        completed_at: new Date().toISOString(),
+        completed_at: finished.toISOString(),
       };
 
       workouts$[workoutLog.id].set({ ...workoutLog, user_id: uid } as any);

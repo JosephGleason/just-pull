@@ -8,16 +8,18 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSelector } from "@legendapp/state/react";
-import { profile$, cycle_state$, workouts$ } from "../../src/lib/store";
+import { NextTargets } from "../../src/components/NextTargets";
+import { useWorkoutHistory } from "../../src/hooks/useWorkoutHistory";
+import { profile$, cycle_state$ } from "../../src/lib/store";
 import {
   ProgressChart,
   Sparkline,
   getGroupedChartDataPoints,
 } from "../../src/components/ProgressChart";
 import { MuscleHeatmap } from "../../src/components/MuscleHeatmap";
-import { WorkoutLogRow, CycleStateInput } from "../../src/types";
+import { CycleStateInput } from "../../src/types";
 import { colors, fonts, forgeStyles } from "../../src/theme";
 
 // Grouped lift definitions for the selector
@@ -29,16 +31,39 @@ const LIFT_GROUPS = [
   { label: "ROW", keys: ["bb_rows_4", "bb_rows_8"] },
 ] as const;
 
+const SECTIONS = ["Targets", "Strength"] as const;
+
 export default function ProgressScreen() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { section } = useLocalSearchParams<{ section?: string }>();
+  const selected = SECTIONS.find(name => name === section) ?? SECTIONS[0];
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      <View style={styles.sections} accessibilityRole="tablist">
+        {SECTIONS.map(name => (
+          <TouchableOpacity key={name} style={[styles.section, name === selected && styles.selected]}
+            onPress={() => router.setParams({ section: name })}
+            accessibilityRole="tab" accessibilityState={{ selected: selected === name }}>
+            <Text style={[styles.sectionName, name === selected && styles.selectedName]}>{name.toUpperCase()}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      {selected === "Strength" ? <StrengthView /> : (
+        <ScrollView key={selected} contentContainerStyle={{ paddingBottom: 40 }}>
+          <NextTargets />
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
+function StrengthView() {
   const router = useRouter();
   const profile = useSelector(profile$) as { units: string } | undefined;
   const cycleState = (useSelector(cycle_state$) ?? null) as CycleStateInput | null;
-  const workoutsRecord = (useSelector(workouts$) ?? {}) as Record<string, WorkoutLogRow>;
-  const history = useMemo(
-    () => Object.values(workoutsRecord).sort((a, b) => a.date.localeCompare(b.date)),
-    [workoutsRecord]
-  );
-  const insets = useSafeAreaInsets();
+  const history = useWorkoutHistory();
   const { width: screenWidth } = useWindowDimensions();
   const [selectedGroupIdx, setSelectedGroupIdx] = useState(0);
 
@@ -81,30 +106,6 @@ export default function ProgressScreen() {
     }));
   }, [allGroupData]);
 
-  // Next PR projection
-  const prProjection = useMemo(() => {
-    let bestProjection: { lift: string; value: number; weight: number; reps: number } | null = null;
-    for (const group of allGroupData) {
-      if (group.points.length < 2) continue;
-      const last = group.points[group.points.length - 1];
-      const prev = group.points[group.points.length - 2];
-      const trend = last.est1RM - prev.est1RM;
-      if (trend > 0) {
-        const projected = last.est1RM + trend;
-        const suggestedWeight = Math.round(projected / (1 + 8 / 30));
-        if (!bestProjection || projected > bestProjection.value) {
-          bestProjection = {
-            lift: group.label,
-            value: projected,
-            weight: suggestedWeight,
-            reps: 8,
-          };
-        }
-      }
-    }
-    return bestProjection;
-  }, [allGroupData]);
-
   if (!hasHistory) {
     return (
       <View style={styles.emptyContainer}>
@@ -126,7 +127,7 @@ export default function ProgressScreen() {
   return (
     <ScrollView
       style={styles.container}
-      contentContainerStyle={{ paddingTop: insets.top, paddingBottom: 40 }}
+      contentContainerStyle={{ paddingBottom: 40 }}
     >
       {/* Header slab */}
       <View style={forgeStyles.headerSlab}>
@@ -228,24 +229,6 @@ export default function ProgressScreen() {
         ))}
       </View>
 
-      {/* Next PR projection slab */}
-      {prProjection && (
-        <View style={styles.projectionSlab}>
-          <Text style={forgeStyles.fLabel}>
-            PROJECTED {"·"} NEXT PR WINDOW
-          </Text>
-          <View style={styles.projectionRow}>
-            <Text style={styles.projectionDisplay}>
-              {prProjection.lift} {"·"} {prProjection.value}
-            </Text>
-            <Text style={styles.projectionWeeks}>~ 3 WK</Text>
-          </View>
-          <Text style={styles.projectionTip}>
-            BREAK BY HITTING {prProjection.weight} {"×"} {prProjection.reps} (AMRAP)
-          </Text>
-        </View>
-      )}
-
       {/* Muscle Heatmap */}
       {cycleState && (
         <View style={styles.heatmapSection}>
@@ -262,6 +245,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.bg,
   },
+  sections: { flexDirection: "row", borderBottomWidth: 1, borderColor: colors.hairline },
+  section: { flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center",
+    borderBottomWidth: 2, borderBottomColor: "transparent" },
+  selected: { borderBottomColor: colors.accent },
+  sectionName: { color: colors.textSecondary, fontSize: 12, fontFamily: fonts.monoBold, letterSpacing: 1 },
+  selectedName: { color: colors.text },
   emptyContainer: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -379,37 +368,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     width: 50,
     textAlign: "right",
-    letterSpacing: 0.5,
-  },
-
-  // PR projection
-  projectionSlab: {
-    backgroundColor: colors.surfaceElevated,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    marginTop: 8,
-  },
-  projectionRow: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    marginTop: 6,
-    marginBottom: 8,
-  },
-  projectionDisplay: {
-    fontFamily: fonts.display,
-    fontSize: 22,
-    color: colors.text,
-  },
-  projectionWeeks: {
-    fontFamily: fonts.mono,
-    fontSize: 12,
-    color: colors.textTertiary,
-    marginLeft: 12,
-  },
-  projectionTip: {
-    fontFamily: fonts.mono,
-    fontSize: 10,
-    color: colors.textTertiary,
     letterSpacing: 0.5,
   },
 

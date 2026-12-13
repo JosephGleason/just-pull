@@ -1,6 +1,7 @@
-import React from "react";
-import { View, Text, StyleSheet } from "react-native";
+import React, { useState } from "react";
+import { View, Text, Pressable, StyleSheet } from "react-native";
 import { ExerciseType } from "../types";
+import type { LiftTarget } from "../targets";
 import { colors, fonts } from "../theme";
 
 interface ExerciseCardProps {
@@ -15,6 +16,7 @@ interface ExerciseCardProps {
   index?: number;
   isActive?: boolean;
   isDone?: boolean;
+  suggestion?: LiftTarget;
 }
 
 export function ExerciseCard({
@@ -29,13 +31,15 @@ export function ExerciseCard({
   index = 0,
   isActive = false,
   isDone = false,
+  suggestion,
 }: ExerciseCardProps) {
+  const [expanded, setExpanded] = useState(false);
   const indexLabel = String(index + 1).padStart(2, "0");
   const isAmrap = type === "black";
   const scheme = isAmrap
     ? `${sets}×${reps}+AMRAP`
     : `${sets}×${reps}`;
-  const weightLabel = isChinups ? `+${weight}` : `${weight}`;
+  const weightLabel = suggestion?.weight === null ? "—" : isChinups ? `+${weight}` : `${weight}`;
   // `units` can be momentarily undefined during the post-login profile
   // hydration race; default it so a transient render doesn't crash the card.
   const unitLabel = (units ?? "lb").toUpperCase();
@@ -55,7 +59,7 @@ export function ExerciseCard({
     );
   }
 
-  return (
+  const row = (
     <View
       style={[
         styles.row,
@@ -82,6 +86,9 @@ export function ExerciseCard({
           <>
             <Text style={styles.name} numberOfLines={1}>{name}</Text>
             <Text style={styles.scheme}>{scheme}</Text>
+            {suggestion && (
+              <Text style={styles.cue}>{suggestion.cue} {expanded ? "−" : "›"}</Text>
+            )}
           </>
         )}
       </View>
@@ -91,9 +98,25 @@ export function ExerciseCard({
       </View>
     </View>
   );
+  if (!suggestion) return row;
+  return (
+    <Pressable onPress={() => setExpanded(!expanded)}
+      accessibilityRole="button" accessibilityState={{ expanded }}
+      accessibilityHint="Shows the reason for this target">
+      {row}
+      {expanded && (
+        <View style={styles.explanation}>
+          <Text style={styles.reason}>{suggestion.reason}</Text>
+        </View>
+      )}
+    </Pressable>
+  );
 }
 
 const styles = StyleSheet.create({
+  cue: { color: colors.accentHot, fontFamily: fonts.medium, fontSize: 13, marginTop: 2 },
+  explanation: { paddingHorizontal: 18, paddingVertical: 12, backgroundColor: colors.surfaceElevated },
+  reason: { color: colors.text, fontFamily: fonts.regular, fontSize: 15, lineHeight: 21 },
   row: {
     flexDirection: "row",
     alignItems: "center",

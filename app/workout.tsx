@@ -13,7 +13,7 @@ import { useRouter } from "expo-router";
 import { useWorkout, getTargetWeight } from "../src/hooks/useWorkout";
 import { useTimer } from "../src/hooks/useTimer";
 import { useSelector } from "@legendapp/state/react";
-import { profile$, cycle_state$, weights$, current_session$, workouts$ } from "../src/lib/store";
+import { profile$, cycle_state$, weights$, current_session$ } from "../src/lib/store";
 import {
   completedExercises,
   getSetTargets,
@@ -21,6 +21,8 @@ import {
   nextUnfinished,
 } from "../src/workoutProgress";
 import { calculatePlates, formatPlatesPerSide } from "../src/utils/plates";
+import { useToday, useWorkoutHistory } from "../src/hooks/useWorkoutHistory";
+import { toDate } from "../src/utils/date";
 import { computeLayoffReturn } from "../src/layoffReturn";
 import { SetLogger } from "../src/components/SetLogger";
 import { RestTimer } from "../src/components/RestTimer";
@@ -28,7 +30,6 @@ import { ExerciseProgressStrip } from "../src/components/ExerciseProgressStrip";
 import { WorkoutSummary } from "../src/components/WorkoutSummary";
 import {
   SetLog,
-  WorkoutLogRow,
   ExerciseWeightInput,
   CurrentSessionData,
   CurrentSessionRow,
@@ -46,24 +47,11 @@ export default function WorkoutScreen() {
   const cycleState = (useSelector(cycle_state$) ?? null) as CycleStateInput | null;
   const weights = (useSelector(weights$) ?? {}) as Record<string, ExerciseWeightInput>;
   const profile = useSelector(profile$) as ProfileRow | undefined;
-  const workoutsRecord = useSelector(workouts$) as Record<string, WorkoutLogRow> | undefined;
-  const history = useMemo(
-    () =>
-      Object.values(workoutsRecord ?? {}).sort(
-        (a, b) =>
-          a.date.localeCompare(b.date) || (a.completed_at ?? "").localeCompare(b.completed_at ?? "")
-      ),
-    [workoutsRecord]
-  );
-  // Return-from-layoff weight easing (separate from the program's set-cutting
-  // deload). Reduces the working-weight target and ramps it back over weeks.
+  const history = useWorkoutHistory();
+  const today = useToday();
   const layoff = useMemo(
-    () =>
-      computeLayoffReturn(
-        history.map((w) => w.date),
-        new Date()
-      ),
-    [history]
+    () => computeLayoffReturn(history.map(w => w.date), toDate(today)),
+    [history, today]
   );
   const isLoading = !profile;
   const { startWorkout, logSet, undoLastSet, failPr, finishWorkout, discardWorkout } = useWorkout();
