@@ -16,7 +16,7 @@ The app ships via **EAS Update** (`expo-updates`, project owner `josephgleason`)
 
 - **JS/asset changes:** `npx eas update --channel production --message "..."` — published JS is fetched on the next app launch and applied on the launch after that (two cold starts).
 - **Native changes** (new native module, plugin or `app.json` native config): rebuild with `npx eas build --platform android --profile production`.
-- **runtimeVersion is `appVersion`** (= `app.json` `version`, currently `1.0.0`). An OTA update only lands on installed builds whose version matches — do **not** bump `version` without also rebuilding the APK, or existing installs stop receiving updates. (The Settings footer "V2.1.0" is a cosmetic string, unrelated.)
+- **Update compatibility** depends on the native runtime. Android build 2 uses `expo.android.runtimeVersion` (`1.0.0-rest.1`) for the phone timer. Earlier Android builds and iOS use `appVersion` (`1.0.0`). For Android-only updates use `--platform android --environment production` with the matching revision. Change the Android runtime and increment `versionCode` when shipping a new native implementation. See [Android timer build notes](docs/android-rest-timer.md#build-notes).
 - DB/RLS changes are server-side (Supabase) and take effect immediately for all clients with no app update.
 
 ## Architecture

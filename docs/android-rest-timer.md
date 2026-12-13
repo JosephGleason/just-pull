@@ -13,7 +13,7 @@
 
 ## What the phone controls
 
-- The Android preview uses a [system countdown](https://developer.android.com/reference/androidx/core/app/NotificationCompat.Builder#setChronometerCountDown(boolean)) in a silent notification on Android 8 and newer. The phone controls [permission to show notifications](https://developer.android.com/develop/ui/compose/notifications/notification-permission).
+- Just Pull uses a [system countdown](https://developer.android.com/reference/androidx/core/app/NotificationCompat.Builder#setChronometerCountDown(boolean)) in a silent notification on Android 8 and newer. The phone controls [permission to show notifications](https://developer.android.com/develop/ui/compose/notifications/notification-permission).
 - On compatible Android 16 and newer devices the app requests a [Live Update](https://developer.android.com/develop/ui/views/notifications/live-update), which can show a small timer beside the phone clock. Android controls placement, timing and lock-screen visibility.
 - [Picture-in-picture](https://developer.android.com/develop/ui/views/picture-in-picture) is optional. Just Pull opens a small, movable clock only when you choose **Float**. The timer uses no permission to draw over other apps.
 - A powered-off display stays off. The timer does not wake the screen or schedule a loud alarm. The existing in-app vibration still depends on the app being awake.
@@ -30,6 +30,10 @@ I logged made-up sets on two virtual phones. Both displayed a ticking countdown 
 
 ## Build notes
 
-This preview adds an Android module under `modules/just-pull-rest`. Expo includes it when creating a new native Android build. The website, Expo Go and older installations retain their in-app timer. A JavaScript update alone cannot add the new Android capability to an installed copy.
+Expo includes the code in `modules/just-pull-rest` when creating an Android installer. The website, Expo Go and older installations retain their in-app timer. A wireless JavaScript update alone cannot add the Android module to an installed copy.
 
-The preview uses a dedicated [Android runtime version](https://docs.expo.dev/eas-update/runtime-versions/) so updates made for the timer stay separate from older installations. The existing preview build profile has its own update channel. Choose a fresh compatible runtime for later Android code changes. iOS keeps its current update settings.
+Android build 2 uses the existing app ID, signing key and production settings. Install it over the previous app and choose **Update**. If the phone asks you to uninstall Just Pull, stop and check which copy is installed. Uninstalling removes local data.
+
+The [Android runtime version](https://docs.expo.dev/eas-update/runtime-versions/) `1.0.0-rest.1` keeps wireless updates for the timer compatible with this installer. Earlier Android installations and iOS stay on `1.0.0`. For future JavaScript-only changes, publish from a revision with the matching native code and runtime, using the production environment and channel. Target Android only for Android-only changes. New native code needs another installer and a fresh runtime.
+
+The production build uses Expo's existing sign-in and storage settings. The separate preview profile needs its own settings to support sign-in. When adding a new top-level build input, include it in `.easignore` and check the Android archive with `eas build:inspect`.
