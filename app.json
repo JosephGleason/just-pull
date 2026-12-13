@@ -19,8 +19,8 @@
     },
     "android": {
       "package": "com.josephgleason.justpull",
-      "versionCode": 2,
-      "runtimeVersion": "1.0.0-rest.1",
+      "versionCode": 3,
+      "runtimeVersion": "1.0.0-rest.2",
       "adaptiveIcon": {
         "backgroundColor": "#000000",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

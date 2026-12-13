@@ -32,8 +32,10 @@ I logged made-up sets on two virtual phones. Both displayed a ticking countdown 
 
 Expo includes the code in `modules/just-pull-rest` when creating an Android installer. The website, Expo Go and older installations retain their in-app timer. A wireless JavaScript update alone cannot add the Android module to an installed copy.
 
-Android build 2 uses the existing app ID, signing key and production settings. Install it over the previous app and choose **Update**. If the phone asks you to uninstall Just Pull, stop and check which copy is installed. Uninstalling removes local data.
+Android build 3 uses the existing app ID, signing key and production settings. Install it over the previous app and choose **Update**. If the phone asks you to uninstall Just Pull, stop and check which copy is installed. Uninstalling removes local data.
 
-The [Android runtime version](https://docs.expo.dev/eas-update/runtime-versions/) `1.0.0-rest.1` keeps wireless updates for the timer compatible with this installer. Earlier Android installations and iOS stay on `1.0.0`. For future JavaScript-only changes, publish from a revision with the matching native code and runtime, using the production environment and channel. Target Android only for Android-only changes. New native code needs another installer and a fresh runtime.
+The [Android runtime version](https://docs.expo.dev/eas-update/runtime-versions/) `1.0.0-rest.2` keeps wireless updates for the timer and Expo maintenance fixes compatible with this installer. Android build 1 and the existing iOS app use `1.0.0`. The intermediate build 2 uses `1.0.0-rest.1` and can be skipped.
+
+For future JavaScript-only changes, publish from a revision with the matching native code and runtime, using the production environment and channel. Target Android only for this release line. New native code needs another installer and a fresh runtime.
 
 The production build uses Expo's existing sign-in and storage settings. The separate preview profile needs its own settings to support sign-in. When adding a new top-level build input, include it in `.easignore` and check the Android archive with `eas build:inspect`.
