@@ -4,6 +4,7 @@ import * as Haptics from "expo-haptics";
 import { batch } from "@legendapp/state";
 import { CurrentSessionData, ExerciseLog, SetLog, WorkoutLogInput, ProgramExercise, ExerciseWeightInput, CycleStateInput } from "../types";
 import { getProgramDay, getSetsForWeek } from "../program";
+import { completedExercises, getSetTargets } from "../workoutProgress";
 import { applyLayoffFactor } from "../layoffReturn";
 import { advanceCycleState, resetPrsForNewCycle } from "./useCycleState";
 import { weights$, cycle_state$, current_session$, increments$, workouts$ } from "../lib/store";
@@ -104,11 +105,17 @@ export function useWorkout() {
     current_session$.set({ id: (cycleState as any).id, data: sessionData } as any);
   };
 
-  const logSet = (exerciseIndex: number, set: SetLog) => {
-    const sessionRow = current_session$.get();
-    if (!sessionRow?.data) return;
+  const logSet = (exerciseIndex: number, set: SetLog, expectedIndex?: number): boolean => {
+    const currentData = current_session$.get()?.data as CurrentSessionData | undefined;
+    const cycle = cycle_state$.get();
+    if (!currentData || !cycle) return false;
+    const exercise = currentData.exercises[exerciseIndex];
+    if (!exercise) return false;
 
-    const currentData = sessionRow.data;
+    // Never turn navigation, a stale screen or an extra tap into another set.
+    if (expectedIndex !== undefined && expectedIndex !== exercise.sets.length) return false;
+    const limit = getSetTargets(currentData, cycle.is_deload)[exerciseIndex];
+    if (exercise.sets.length >= limit || (set.reps <= 0 && !set.failed)) return false;
 
     // Snapshot before mutation so undoLastSet can restore.  Capture weights$
     // too: failPr may mutate it immediately after this logSet, and undo must
@@ -130,6 +137,7 @@ export function useWorkout() {
     const updatedData: CurrentSessionData = { ...currentData, exercises: updatedExercises };
     current_session$.data.set(updatedData);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    return true;
   };
 
   const undoLastSet = () => {
@@ -171,17 +179,14 @@ export function useWorkout() {
     // batch() groups all observable mutations into a single tick, minimising
     // the window for partial state if the app crashes mid-sequence.
     batch(() => {
-      // Check PR success for compound exercises
-      for (const ex of currentData.exercises) {
+      const targets = getSetTargets(currentData, cycleState.is_deload);
+      const completed = completedExercises(currentData.exercises, targets, currentWeights);
+      completed.forEach((ex) => {
         const w = currentWeights[ex.key];
-        if (!w || w.pr_status !== "pending" || w.pr === null) continue;
-
-        // Check if all PR sets hit target reps
-        const prSets = ex.sets.filter((s: SetLog) => s.is_pr);
-        if (prSets.length > 0 && prSets.every((s: SetLog) => s.reps >= ex.reps && !s.failed)) {
+        if (ex.sets.some(set => set.is_pr)) {
           weights$[ex.key].set({ ...w, pr_status: "succeeded" as const, user_id: uid } as any);
         }
-      }
+      });
 
       const workoutLog: WorkoutLogInput = {
         id: Crypto.randomUUID(),
@@ -189,7 +194,7 @@ export function useWorkout() {
         day: currentData.day,
         week: currentData.week,
         cycle: currentData.cycle,
-        exercises: currentData.exercises,
+        exercises: completed,
         completed_at: new Date().toISOString(),
       };
 
@@ -220,12 +225,25 @@ export function useWorkout() {
   const discardWorkout = () => {
     // Roll back any failPr mutations made during the session so a discarded
     // workout leaves no orphaned "failed" PR status behind.
-    if (sessionStartWeightsRef.current) {
-      weights$.set(sessionStartWeightsRef.current);
-      sessionStartWeightsRef.current = null;
-    }
+    const exercises: ExerciseLog[] = current_session$.get()?.data?.exercises ?? [];
+    batch(() => {
+      for (const ex of exercises) {
+        const weight = weights$[ex.key].get();
+        if (weight?.pr_status !== "failed") continue;
+        // Resuming after closing the app loses the in-memory snapshot.
+        // Only roll back a miss from this workout, never a previous failure.
+        const missedHere = ex.sets.some(set =>
+          set.is_pr && (set.failed || set.reps < ex.reps)
+        );
+        if (!missedHere) continue;
+        const status = sessionStartWeightsRef.current?.[ex.key]?.pr_status ?? "pending";
+        weights$[ex.key].set({ ...weight, pr_status: status });
+      }
+      current_session$.set(null as any);
+    });
+    sessionStartWeightsRef.current = null;
+    lastSessionSnapshotRef.current = null;
     lastWeightsSnapshotRef.current = null;
-    current_session$.set(null as any);
   };
 
   return {

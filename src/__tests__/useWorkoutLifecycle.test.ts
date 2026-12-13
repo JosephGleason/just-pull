@@ -1,9 +1,9 @@
-(global as any).IS_REACT_ACT_ENVIRONMENT = true;
-
 import React from "react";
 import { act, create } from "react-test-renderer";
 import type { useWorkout as useWorkoutType } from "../hooks/useWorkout";
 import { ExerciseWeightInput, SetLog } from "../types";
+
+(global as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 jest.mock("expo-crypto", () => ({ randomUUID: () => "test-uuid" }));
 jest.mock("expo-haptics", () => ({
@@ -59,9 +59,9 @@ jest.mock("../lib/store", () => {
   };
 });
 
-const store = require("../lib/store");
+const store = jest.requireMock("../lib/store");
 const { weights$, cycle_state$, current_session$, increments$, workouts$ } = store;
-const { useWorkout } = require("../hooks/useWorkout") as { useWorkout: typeof useWorkoutType };
+const { useWorkout } = jest.requireActual("../hooks/useWorkout") as { useWorkout: typeof useWorkoutType };
 
 type WorkoutApi = ReturnType<typeof useWorkoutType>;
 
@@ -116,7 +116,7 @@ describe("useWorkout failPr rollback", () => {
     // Contract the active-screen Discard button relies on.
     const r = renderWorkout();
     act(() => r.current.startWorkout());
-    act(() => r.current.logSet(0, goodSet));
+    act(() => { r.current.logSet(0, goodSet); });
     act(() => r.current.discardWorkout());
 
     expect(current_session$.get()).toBeNull();
@@ -152,10 +152,88 @@ describe("useWorkout empty finish guard", () => {
   test("finishing with at least one logged set DOES write a workout and advance", () => {
     const r = renderWorkout();
     act(() => r.current.startWorkout());
-    act(() => r.current.logSet(0, goodSet));
+    act(() => { r.current.logSet(0, goodSet); });
     act(() => r.current.finishWorkout());
 
     expect(Object.keys(workouts$.get())).toHaveLength(1);
     expect(cycle_state$.get().next_day).toBe(2); // advanced
+  });
+});
+
+describe("logged set limits", () => {
+  beforeEach(seed);
+
+  test("stale taps, absent exercises and an extra set cannot change a completed lift", () => {
+    const r = renderWorkout().current;
+    r.startWorkout();
+    expect(r.logSet(0, goodSet, 0)).toBe(true);
+    expect(r.logSet(0, goodSet, 0)).toBe(false);
+    expect(r.logSet(10, goodSet)).toBe(false);
+    for (let n = 1; n < 4; n++) expect(r.logSet(0, goodSet, n)).toBe(true);
+    expect(r.logSet(0, goodSet)).toBe(false);
+    expect(current_session$.get().data.exercises[0].sets).toHaveLength(4);
+    expect(r.undoLastSet()).toBe(true);
+    expect(current_session$.get().data.exercises[0].sets).toHaveLength(3);
+  });
+
+  test("a real failed attempt with zero reps counts and a blank success does not", () => {
+    const r = renderWorkout().current;
+    r.startWorkout();
+    expect(r.logSet(0, { ...goodSet, reps: 0 })).toBe(false);
+    expect(r.logSet(0, { ...prFailSet, reps: 0 })).toBe(true);
+    expect(current_session$.get().data.exercises[0].sets).toHaveLength(1);
+  });
+});
+
+describe("protecting a record on early finish", () => {
+  beforeEach(seed);
+
+  test.each([
+    [1, 235, "pending"],
+    [4, 225, "pending"],
+    [4, 235, "succeeded"],
+  ] as const)("%i sets at %i leave the attempt %s", (count, weight, status) => {
+    const r = renderWorkout().current;
+    r.startWorkout();
+    for (let i = 0; i < count; i++) {
+      r.logSet(0, { ...goodSet, weight, reps: 4, is_pr: true });
+    }
+    r.finishWorkout();
+    expect(weights$.deadlift_4.get().pr_status).toBe(status);
+    const saved = workouts$.get()["test-uuid"].exercises[0].sets as SetLog[];
+    expect(saved).toHaveLength(count);
+    expect(saved.filter(set => set.is_pr)).toHaveLength(status === "succeeded" ? 1 : 0);
+    expect(cycle_state$.get().next_day).toBe(2);
+  });
+});
+
+
+describe("record attempts when a session is reopened", () => {
+  beforeEach(seed);
+
+  it("discard only removes a miss from this session and leaves other weights alone", () => {
+    const r = renderWorkout().current;
+    weights$.chinups_8.set({ ...weights$.chinups_8.get(), pr_status: "failed" });
+    r.startWorkout();
+    r.logSet(0, prFailSet);
+    r.failPr("deadlift_4");
+    const resumed = renderWorkout().current;
+    resumed.discardWorkout();
+    expect(weights$.deadlift_4.get().pr_status).toBe("pending");
+    expect(weights$.chinups_8.get().pr_status).toBe("failed");
+    expect(current_session$.get()).toBeNull();
+    expect(workouts$.get()).toEqual({});
+    expect(cycle_state$.get().next_day).toBe(1);
+  });
+
+  it("sealing a missed attempt preserves the actual failure without a record star", () => {
+    const r = renderWorkout().current;
+    r.startWorkout();
+    r.logSet(0, prFailSet);
+    r.failPr("deadlift_4");
+    renderWorkout().current.finishWorkout();
+    const saved = workouts$.get()["test-uuid"].exercises[0].sets;
+    expect(saved).toEqual([{ ...prFailSet, is_pr: false }]);
+    expect(weights$.deadlift_4.get().pr_status).toBe("failed");
   });
 });

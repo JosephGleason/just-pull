@@ -1,18 +1,12 @@
 import React from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Alert,
-  ScrollView,
-} from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from "react-native";
 import { ExerciseLog } from "../types";
 import { colors, fonts } from "../theme";
 
 interface WorkoutSummaryProps {
   exercises: ExerciseLog[];
-  prsHit: string[];
+  targets: number[];
+  onResume: (index: number) => void;
   onFinish: () => void;
   onDiscard: () => void;
   isFirstWorkout?: boolean;
@@ -20,23 +14,24 @@ interface WorkoutSummaryProps {
 
 export function WorkoutSummary({
   exercises,
-  prsHit,
+  targets,
+  onResume,
   onFinish,
   onDiscard,
   isFirstWorkout,
 }: WorkoutSummaryProps) {
   const totalSets = exercises.reduce((acc, ex) => acc + ex.sets.length, 0);
   const totalVolume = exercises.reduce(
-    (acc, ex) =>
-      acc + ex.sets.reduce((s, set) => s + set.weight * set.reps, 0),
+    (acc, ex) => acc + ex.sets.reduce((s, set) => s + set.weight * set.reps, 0),
     0
   );
+  const prsHit = exercises.filter((ex) => ex.sets.some((set) => set.is_pr)).map((ex) => ex.name);
   const prCount = prsHit.length;
 
   // Build set dots for each exercise
   const getSetDots = (ex: ExerciseLog) =>
     ex.sets.map((set) => ({
-      isPr: set.is_pr && prsHit.includes(ex.name),
+      isPr: set.is_pr,
       isFailed: set.failed === true,
     }));
 
@@ -44,28 +39,13 @@ export function WorkoutSummary({
   const formatSets = (ex: ExerciseLog) =>
     ex.sets
       .map((s) => {
-        const star =
-          s.is_pr && prsHit.includes(ex.name) ? "★" : "";
+        const star = s.is_pr ? "★" : "";
         const fail = s.failed ? "✗" : "";
         return `${fail}${s.weight}×${s.reps}${star}`;
       })
       .join(" · ");
 
-  const handleDiscard = () => {
-    Alert.alert(
-      "Discard Workout",
-      "Are you sure? All progress from this session will be lost.",
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Discard", style: "destructive", onPress: onDiscard },
-      ]
-    );
-  };
-
-  // Build a day label from the exercises
-  const dayLabel = isFirstWorkout
-    ? "FIRST SESSION."
-    : "COMPLETE.";
+  const remaining = exercises.reduce((n, ex, i) => n + Math.max(0, targets[i] - ex.sets.length), 0);
 
   return (
     <ScrollView
@@ -76,13 +56,22 @@ export function WorkoutSummary({
     >
       {/* ── HEADER SLAB ── */}
       <View style={styles.headerSlab}>
-        <Text style={styles.headerLabel}>SESSION · COMPLETE</Text>
+        <Text style={styles.headerLabel}>
+          {remaining ? "SESSION · REVIEW" : "SESSION · COMPLETE"}
+        </Text>
         <Text style={styles.headerTitle}>
-          {isFirstWorkout ? "FIRST WORKOUT" : "WORKOUT"}
+          {remaining ? "REVIEW" : isFirstWorkout ? "FIRST WORKOUT" : "WORKOUT"}
           <Text style={styles.headerPeriod}>.</Text>
         </Text>
-        {isFirstWorkout && (
-          <Text style={styles.headerSubtitle}>You're on your way.</Text>
+        {remaining > 0 && (
+          <Text style={styles.reviewHint}>
+            {totalSets === 0
+              ? "No sets logged. Return to a lift or discard this empty session. Your training day stays the same."
+              : `${remaining} ${remaining === 1 ? "set" : "sets"} left. Finishing early saves your logged sets and moves you to the next training day.`}
+          </Text>
+        )}
+        {isFirstWorkout && !remaining && (
+          <Text style={styles.headerSubtitle}>You’re on your way.</Text>
         )}
       </View>
 
@@ -96,17 +85,13 @@ export function WorkoutSummary({
         <View style={styles.statCell}>
           <Text style={styles.statLabel}>VOLUME</Text>
           <Text style={styles.statValue}>
-            {totalVolume >= 1000
-              ? `${(totalVolume / 1000).toFixed(1)}k`
-              : totalVolume}
+            {totalVolume >= 1000 ? `${(totalVolume / 1000).toFixed(1)}k` : totalVolume}
           </Text>
         </View>
         <View style={styles.statDivider} />
         <View style={styles.statCell}>
           <Text style={styles.statLabel}>PRS</Text>
-          <Text style={[styles.statValue, prCount > 0 && { color: colors.pr }]}>
-            {prCount}
-          </Text>
+          <Text style={[styles.statValue, prCount > 0 && { color: colors.pr }]}>{prCount}</Text>
         </View>
       </View>
 
@@ -126,28 +111,42 @@ export function WorkoutSummary({
       <View style={styles.setLog}>
         {exercises.map((ex, i) => {
           const dots = getSetDots(ex);
+          const open = ex.sets.length < targets[i];
           return (
             <View key={ex.key} style={styles.setLogRow}>
               <Text style={styles.setLogIndex}>{i + 1}</Text>
               <View style={styles.setLogInfo}>
                 <Text style={styles.setLogName}>{ex.name}</Text>
-                <Text style={styles.setLogDetail}>{formatSets(ex)}</Text>
+                <Text style={styles.setLogDetail}>{formatSets(ex) || "No sets logged"}</Text>
               </View>
-              <View style={styles.setLogDots}>
-                {dots.map((d, j) => (
-                  <View
-                    key={j}
-                    style={[
-                      styles.setDot,
-                      d.isFailed
-                        ? styles.setDotFailed
-                        : d.isPr
-                          ? styles.setDotPr
-                          : styles.setDotDone,
-                    ]}
-                  />
-                ))}
-              </View>
+              {open ? (
+                <TouchableOpacity
+                  style={styles.resume}
+                  onPress={() => onResume(i)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Return to ${ex.name}, ${ex.sets.length} of ${targets[i]} sets logged`}
+                >
+                  <Text style={styles.resumeText}>
+                    RETURN · {ex.sets.length}/{targets[i]}
+                  </Text>
+                </TouchableOpacity>
+              ) : (
+                <View style={styles.setLogDots}>
+                  {dots.map((d, j) => (
+                    <View
+                      key={j}
+                      style={[
+                        styles.setDot,
+                        d.isFailed
+                          ? styles.setDotFailed
+                          : d.isPr
+                            ? styles.setDotPr
+                            : styles.setDotDone,
+                      ]}
+                    />
+                  ))}
+                </View>
+              )}
             </View>
           );
         })}
@@ -157,7 +156,7 @@ export function WorkoutSummary({
       <View style={styles.buttonRow}>
         <TouchableOpacity
           style={styles.discardButton}
-          onPress={handleDiscard}
+          onPress={onDiscard}
           activeOpacity={0.8}
           accessibilityLabel="Discard workout"
           accessibilityRole="button"
@@ -170,11 +169,11 @@ export function WorkoutSummary({
           onPress={onFinish}
           disabled={totalSets === 0}
           activeOpacity={0.8}
-          accessibilityLabel="Seal workout"
+          accessibilityLabel={remaining ? "Finish early" : "Seal workout"}
           accessibilityRole="button"
           accessibilityState={{ disabled: totalSets === 0 }}
         >
-          <Text style={styles.sealButtonText}>SEAL ✓</Text>
+          <Text style={styles.sealButtonText}>{remaining ? "FINISH EARLY" : "SEAL ✓"}</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>
@@ -220,6 +219,16 @@ const styles = StyleSheet.create({
     letterSpacing: 1.4,
     marginTop: 4,
   },
+
+  reviewHint: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.text },
+  resume: {
+    minHeight: 48,
+    justifyContent: "center",
+    paddingHorizontal: 8,
+    marginLeft: 6,
+    backgroundColor: colors.accentGlow,
+  },
+  resumeText: { color: colors.accentHot, fontFamily: fonts.monoBold, fontSize: 12 },
 
   /* ── Stats grid ── */
   statsGrid: {
@@ -373,7 +382,7 @@ const styles = StyleSheet.create({
   sealButtonText: {
     fontFamily: fonts.display,
     fontSize: 20,
-    color: "#FFFFFF",
+    color: colors.textInverse,
     textTransform: "uppercase",
   },
 });

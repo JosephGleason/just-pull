@@ -1,11 +1,5 @@
-import React, { useEffect, useRef } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Animated,
-} from "react-native";
+import React, { useState } from "react";
+import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, fonts } from "../theme";
 import { formatTime } from "../utils/date";
@@ -13,352 +7,180 @@ import { formatTime } from "../utils/date";
 interface RestTimerProps {
   secondsLeft: number;
   totalDuration: number;
-  isRunning: boolean;
-  isComplete?: boolean;
+  isComplete: boolean;
   progress: number;
   onDismiss: () => void;
   onAdjust: (seconds: number) => void;
-  nextExerciseName?: string;
-  exerciseProgress?: string;
+  nextExercise: string;
+  prescription: string;
+  plates: string | null;
 }
 
 export function RestTimer({
   secondsLeft,
   totalDuration,
-  isRunning,
-  isComplete = false,
+  isComplete,
   progress,
   onDismiss,
   onAdjust,
-  nextExerciseName,
-  exerciseProgress,
+  nextExercise,
+  prescription,
+  plates,
 }: RestTimerProps) {
   const insets = useSafeAreaInsets();
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-  const isUrgent = secondsLeft > 0 && secondsLeft <= 10;
-  const isReady = secondsLeft <= 0;
+  const [expanded, setExpanded] = useState(false);
+  const color = isComplete ? colors.green : colors.accentHot;
+  const time = formatTime(secondsLeft);
 
-  useEffect(() => {
-    if (isUrgent) {
-      const pulse = Animated.loop(
-        Animated.sequence([
-          Animated.timing(pulseAnim, {
-            toValue: 0.5,
-            duration: 500,
-            useNativeDriver: true,
-          }),
-          Animated.timing(pulseAnim, {
-            toValue: 1,
-            duration: 500,
-            useNativeDriver: true,
-          }),
-        ])
-      );
-      pulse.start();
-      return () => pulse.stop();
-    } else {
-      pulseAnim.setValue(1);
-    }
-  }, [isUrgent, pulseAnim]);
+  const adjustment = (delta: number) => (
+    <TouchableOpacity
+      key={delta}
+      style={styles.adjust}
+      onPress={() => onAdjust(delta)}
+      accessibilityRole="button"
+      accessibilityLabel={`${delta < 0 ? "Subtract" : "Add"} ${Math.abs(delta)} seconds`}
+    >
+      <Text style={styles.buttonText}>
+        {delta < 0 ? "−" : "+"}
+        {Math.abs(delta) === 60 ? "1m" : "30s"}
+      </Text>
+    </TouchableOpacity>
+  );
 
-  // Stay mounted while running OR while showing the completed "ready" state,
-  // so a naturally-finished timer doesn't blank out the instant it hits 0 —
-  // the user gets to see and tap the green CONTINUE confirmation.
-  if (!isRunning && !isComplete && secondsLeft <= 0) return null;
-
-  // Progress bar: shrinks from 100% to 0%
-  const widthPercent = Math.min(progress * 100, 100);
+  const progressLine = (
+    <View style={styles.track}>
+      <View style={{ height: 3, width: `${progress * 100}%`, backgroundColor: color }} />
+    </View>
+  );
 
   return (
-    <View
-      style={[
-        StyleSheet.absoluteFill,
-        styles.overlay,
-        { paddingTop: insets.top },
-      ]}
-    >
-      {/* ── STATUS STRIP ── */}
-      <View style={styles.statusStrip}>
-        <Text
-          style={[
-            styles.statusLabel,
-            { color: isReady ? colors.green : colors.accent },
-          ]}
-        >
-          REST · BETWEEN SETS
-        </Text>
+    <View style={styles.panel}>
+      <View style={styles.row}>
         <TouchableOpacity
+          style={styles.expand}
+          onPress={() => setExpanded(true)}
+          accessibilityRole="button"
+          accessibilityLabel={
+            isComplete ? "Expand rest timer, ready" : `Expand rest timer, ${time} remaining`
+          }
+        >
+          <Text style={[styles.label, { color }]}>{isComplete ? "READY" : "REST"}</Text>
+          <Text style={[styles.time, { color }]}>{time}</Text>
+          <Text style={styles.expandIcon}>↗</Text>
+        </TouchableOpacity>
+        {!isComplete && adjustment(-30)}
+        {!isComplete && adjustment(30)}
+        <TouchableOpacity
+          style={styles.dismiss}
           onPress={onDismiss}
-          activeOpacity={0.7}
-          hitSlop={12}
-          accessibilityLabel="Dismiss rest timer"
           accessibilityRole="button"
+          accessibilityLabel={isComplete ? "Dismiss rest timer" : "Skip rest"}
         >
-          <Text style={styles.dismissText}>{"×"}</Text>
+          <Text style={styles.buttonText}>{isComplete ? "CLOSE" : "END REST"}</Text>
         </TouchableOpacity>
       </View>
+      {progressLine}
 
-      {/* ── COUNTDOWN AREA ── */}
-      <View style={styles.countdownArea}>
-        <Text
-          style={[
-            styles.countdownLabel,
-            isReady && { color: colors.green },
-          ]}
-        >
-          {isReady ? "TARGET REACHED — GO" : "REMAINING"}
-        </Text>
-
-        <Animated.Text
-          style={[
-            styles.countdownNumeral,
-            isReady && { color: colors.green },
-            isUrgent && { opacity: pulseAnim },
-          ]}
-        >
-          {formatTime(Math.max(0, secondsLeft))}
-        </Animated.Text>
-
-        <Text style={styles.countdownMeta}>
-          OF {formatTime(totalDuration)} · {exerciseProgress ?? "REST"}
-        </Text>
-      </View>
-
-      {/* ── PROGRESS BAR ── */}
-      <View style={styles.progressTrack}>
-        <View
-          style={[
-            styles.progressFill,
-            {
-              width: `${widthPercent}%`,
-              backgroundColor: isReady ? colors.green : colors.accent,
-            },
-          ]}
-        />
-      </View>
-
-      {/* ── NEXT SET PREVIEW ── */}
-      {nextExerciseName ? (
-        <View style={styles.nextPreview}>
-          <Text style={styles.nextLabel}>NEXT</Text>
-          <Text style={styles.nextName}>{nextExerciseName}</Text>
-          {exerciseProgress ? (
-            <Text style={styles.nextScheme}>{exerciseProgress}</Text>
-          ) : null}
-        </View>
-      ) : null}
-
-      {/* ── SPACER ── */}
-      <View style={{ flex: 1 }} />
-
-      {/* ── ACTION BUTTONS ROW ── */}
-      <View style={styles.actionRow}>
-        <TouchableOpacity
-          onPress={() => onAdjust(-30)}
-          style={styles.actionButton}
-          activeOpacity={0.7}
-          accessibilityLabel="Subtract 30 seconds"
-          accessibilityRole="button"
-        >
-          <Text style={styles.actionButtonText}>{"−30S"}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={() => onAdjust(-60)}
-          style={styles.actionButton}
-          activeOpacity={0.7}
-          accessibilityLabel="Subtract 1 minute"
-          accessibilityRole="button"
-        >
-          <Text style={styles.actionButtonText}>{"−1M"}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={() => onAdjust(30)}
-          style={styles.actionButton}
-          activeOpacity={0.7}
-          accessibilityLabel="Add 30 seconds"
-          accessibilityRole="button"
-        >
-          <Text style={styles.actionButtonText}>+30S</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={() => onAdjust(60)}
-          style={styles.actionButton}
-          activeOpacity={0.7}
-          accessibilityLabel="Add 1 minute"
-          accessibilityRole="button"
-        >
-          <Text style={styles.actionButtonText}>+1M</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* ── CTA ── */}
-      <TouchableOpacity
-        onPress={onDismiss}
-        style={[
-          styles.ctaButton,
-          isReady && styles.ctaButtonReady,
-        ]}
-        activeOpacity={0.8}
-        accessibilityLabel={isReady ? "Continue workout" : "Skip rest"}
-        accessibilityRole="button"
-      >
-        <Text style={styles.ctaButtonText}>
-          {isReady ? "CONTINUE ▸" : "SKIP ▸"}
-        </Text>
-      </TouchableOpacity>
-
-      <View style={{ height: insets.bottom + 16 }} />
+      {expanded && (
+        <Modal animationType="fade" visible onRequestClose={() => setExpanded(false)}>
+          <View
+            style={[styles.full, { paddingTop: insets.top, paddingBottom: insets.bottom + 12 }]}
+          >
+            <View style={styles.fullTop}>
+              <Text style={[styles.label, { color }]}>REST · BETWEEN SETS</Text>
+              <TouchableOpacity
+                style={styles.minimize}
+                onPress={() => setExpanded(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Minimize rest timer"
+              >
+                <Text style={styles.buttonText}>MINIMIZE</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={styles.fullContent}>
+              <Text style={[styles.label, { color }]}>{isComplete ? "READY" : "REMAINING"}</Text>
+              <Text style={[styles.clock, { color }]} numberOfLines={1} adjustsFontSizeToFit>
+                {time}
+              </Text>
+              <Text style={styles.target}>OF {formatTime(totalDuration)}</Text>
+              {progressLine}
+              <View style={styles.preview}>
+                <Text style={styles.label}>PROGRAM TARGET</Text>
+                <Text style={styles.exercise}>{nextExercise.toUpperCase()}</Text>
+                <Text style={styles.prescription}>{prescription}</Text>
+                {plates && <Text style={styles.plates}>{plates}</Text>}
+              </View>
+            </ScrollView>
+            {!isComplete && (
+              <View style={styles.actions}>{[-60, -30, 30, 60].map(adjustment)}</View>
+            )}
+            <TouchableOpacity
+              style={[styles.cta, { backgroundColor: color }]}
+              onPress={onDismiss}
+              accessibilityRole="button"
+              accessibilityLabel={isComplete ? "Continue workout" : "Skip rest"}
+            >
+              <Text style={styles.ctaText}>{isComplete ? "CONTINUE" : "SKIP REST"}</Text>
+            </TouchableOpacity>
+          </View>
+        </Modal>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
-    backgroundColor: colors.overlay,
-    zIndex: 100,
+  panel: { backgroundColor: colors.surface },
+  row: { flexDirection: "row", alignItems: "center", paddingHorizontal: 10, gap: 6 },
+  expand: {
+    flex: 1,
+    minHeight: 50,
+    flexDirection: "row",
+    gap: 5,
+    alignItems: "center",
+    paddingLeft: 2,
   },
-
-  /* ── Status strip ── */
-  statusStrip: {
+  label: { fontFamily: fonts.mono, letterSpacing: 1.2, fontSize: 11, color: colors.textSecondary },
+  time: { fontFamily: fonts.display, fontSize: 26, lineHeight: 34 },
+  expandIcon: { color: colors.text, fontSize: 16 },
+  adjust: {
+    minWidth: 48,
+    minHeight: 44,
+    paddingHorizontal: 6,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surfaceElevated,
+  },
+  dismiss: { minWidth: 50, minHeight: 44, alignItems: "center", justifyContent: "center" },
+  buttonText: { color: colors.text, fontFamily: fonts.monoBold, fontSize: 12 },
+  track: { height: 3, backgroundColor: colors.hairlineStrong },
+  full: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 16 },
+  fullTop: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    minHeight: 60,
   },
-  statusLabel: {
-    fontFamily: fonts.mono,
-    fontSize: 10,
-    letterSpacing: 1.4,
-    textTransform: "uppercase",
-    color: colors.accent,
-  },
-  dismissText: {
-    fontFamily: fonts.display,
-    fontSize: 28,
-    lineHeight: 34,
-    color: colors.textSecondary,
-  },
-
-  /* ── Countdown ── */
-  countdownArea: {
-    alignItems: "center",
-    paddingVertical: 16,
-  },
-  countdownLabel: {
-    fontFamily: fonts.mono,
-    fontSize: 10,
-    letterSpacing: 1.4,
-    textTransform: "uppercase",
-    color: colors.textSecondary,
-    marginBottom: 4,
-  },
-  countdownNumeral: {
-    fontFamily: fonts.display,
-    fontSize: 160,
-    color: colors.text,
-    lineHeight: 192,
-    textAlign: "center",
-    includeFontPadding: true,
-  },
-  countdownMeta: {
-    fontFamily: fonts.mono,
-    fontSize: 11,
-    color: colors.textTertiary,
-    letterSpacing: 1.4,
-    textTransform: "uppercase",
-    marginTop: 4,
-  },
-
-  /* ── Progress bar ── */
-  progressTrack: {
-    height: 8,
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: colors.hairline,
-    marginHorizontal: 16,
-    borderRadius: 0,
-    overflow: "hidden",
-  },
-  progressFill: {
-    height: "100%",
-    backgroundColor: colors.accent,
-    borderRadius: 0,
-  },
-
-  /* ── Next preview ── */
-  nextPreview: {
-    backgroundColor: colors.surfaceElevated,
-    marginHorizontal: 16,
-    marginTop: 24,
-    padding: 16,
-    borderRadius: 0,
-  },
-  nextLabel: {
-    fontFamily: fonts.mono,
-    fontSize: 10,
-    letterSpacing: 1.4,
-    textTransform: "uppercase",
-    color: colors.textSecondary,
-    marginBottom: 4,
-  },
-  nextName: {
-    fontFamily: fonts.display,
-    fontSize: 28,
-    lineHeight: 34,
-    color: colors.text,
-    textTransform: "uppercase",
-  },
-  nextScheme: {
-    fontFamily: fonts.mono,
-    fontSize: 11,
-    color: colors.textTertiary,
-    letterSpacing: 1.4,
-    marginTop: 2,
-  },
-
-  /* ── Action buttons ── */
-  actionRow: {
-    flexDirection: "row",
-    gap: 8,
-    paddingHorizontal: 16,
-    marginBottom: 8,
-  },
-  actionButton: {
-    flex: 1,
-    backgroundColor: "transparent",
-    borderWidth: 1,
-    borderColor: colors.hairlineStrong,
-    borderRadius: 0,
-    paddingVertical: 14,
-    alignItems: "center",
+  minimize: {
+    paddingHorizontal: 12,
+    minHeight: 44,
     justifyContent: "center",
+    backgroundColor: colors.surfaceElevated,
   },
-  actionButtonText: {
+  fullContent: { flexGrow: 1, justifyContent: "center", paddingVertical: 16 },
+  clock: { fontFamily: fonts.display, fontSize: 132, lineHeight: 164, textAlign: "center" },
+  target: {
     fontFamily: fonts.mono,
     fontSize: 13,
-    color: colors.text,
-    letterSpacing: 1.4,
-    textTransform: "uppercase",
+    color: colors.textSecondary,
+    textAlign: "center",
+    marginBottom: 20,
   },
-
-  /* ── CTA ── */
-  ctaButton: {
-    backgroundColor: colors.accent,
-    borderRadius: 0,
-    paddingVertical: 18,
-    marginHorizontal: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ctaButtonReady: {
-    backgroundColor: colors.green,
-  },
-  ctaButtonText: {
-    fontFamily: fonts.display,
-    fontSize: 26,
-    color: "#FFFFFF",
-    letterSpacing: 1,
-    textTransform: "uppercase",
-  },
+  preview: { borderBottomWidth: 1, borderBottomColor: colors.hairlineStrong, paddingVertical: 24 },
+  exercise: { fontFamily: fonts.display, fontSize: 32, marginTop: 6, color: colors.text },
+  prescription: { fontFamily: fonts.bold, fontSize: 20, color: colors.text, marginTop: 4 },
+  plates: { color: colors.textSecondary, fontFamily: fonts.mono, fontSize: 13, marginTop: 8 },
+  actions: { flexDirection: "row", justifyContent: "space-between", gap: 6, marginVertical: 12 },
+  cta: { minHeight: 64, justifyContent: "center", alignItems: "center" },
+  ctaText: { fontFamily: fonts.display, fontSize: 24, color: colors.textInverse },
 });

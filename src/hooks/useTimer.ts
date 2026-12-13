@@ -6,9 +6,7 @@ interface TimerState {
   endAt: number;
   totalDuration: number;
   isRunning: boolean;
-  // True once the countdown reaches 0 on its own (not via dismiss).  Decoupled
-  // from isRunning so the overlay can stay mounted showing the "TARGET REACHED
-  // — GO / CONTINUE" state until the user explicitly dismisses it.
+  // Keep Ready visible after natural completion until dismissed or restarted.
   isComplete: boolean;
 }
 
@@ -73,8 +71,9 @@ export function useTimer() {
   const adjust = useCallback((seconds: number) => {
     setState((prev) => {
       if (!prev.isRunning) return prev;
-      const newEndAt = prev.endAt + seconds * 1000;
-      return { ...prev, endAt: Math.max(Date.now(), newEndAt) };
+      const endAt = Math.max(Date.now(), prev.endAt + seconds * 1000);
+      const totalDuration = Math.max(1, prev.totalDuration + (endAt - prev.endAt) / 1000);
+      return { ...prev, endAt, totalDuration: Math.round(totalDuration) };
     });
   }, []);
 

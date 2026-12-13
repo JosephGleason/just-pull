@@ -1,7 +1,7 @@
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { WarmupSet } from "../hooks/useWarmup";
-import { colors, typography, spacing, radius, fonts } from "../theme";
+import { colors, typography, spacing, fonts } from "../theme";
 import { calculatePlates, formatPlatesPerSide } from "../utils/plates";
 
 interface WarmupSuggestionProps {
@@ -52,10 +52,10 @@ export function WarmupSuggestion({
         onPress={onDismiss}
         style={styles.skipButton}
         activeOpacity={0.7}
-        accessibilityLabel="Skip warmup sets"
+        accessibilityLabel="Close warmup sets"
         accessibilityRole="button"
       >
-        <Text style={styles.skipText}>Skip warmup</Text>
+        <Text style={styles.skipText}>Back to exercise</Text>
       </TouchableOpacity>
     </View>
   );
@@ -105,13 +105,13 @@ const styles = StyleSheet.create({
     fontSize: 22,
   },
   unit: {
-    color: colors.textTertiary,
+    color: colors.textSecondary,
     fontFamily: fonts.display,
     fontSize: 14,
     marginLeft: 2,
   },
   separator: {
-    color: colors.textTertiary,
+    color: colors.textSecondary,
     ...typography.body,
     marginHorizontal: 2,
   },
@@ -123,7 +123,7 @@ const styles = StyleSheet.create({
   plateText: {
     fontFamily: fonts.mono,
     fontSize: 9,
-    color: colors.textTertiary,
+    color: colors.textSecondary,
     letterSpacing: 0.8,
     textAlign: "right" as const,
     marginTop: 2,
@@ -136,7 +136,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   skipText: {
-    color: colors.textTertiary,
+    color: colors.textSecondary,
     fontFamily: fonts.mono,
     fontSize: 11,
     letterSpacing: 1,

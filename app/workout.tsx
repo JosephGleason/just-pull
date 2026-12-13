@@ -1,21 +1,42 @@
-import React, { useEffect, useState, useCallback, useRef, useMemo } from "react";
-import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity, Alert, Platform } from "react-native";
+import React, { useEffect, useState, useRef, useMemo } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  ActivityIndicator,
+  TouchableOpacity,
+  Alert,
+  Platform,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { useWorkout, getTargetWeight, getTargetSets } from "../src/hooks/useWorkout";
+import { useWorkout, getTargetWeight } from "../src/hooks/useWorkout";
 import { useTimer } from "../src/hooks/useTimer";
 import { useSelector } from "@legendapp/state/react";
 import { profile$, cycle_state$, weights$, current_session$, workouts$ } from "../src/lib/store";
-import { getProgramDay, getSetsForWeek } from "../src/program";
+import {
+  completedExercises,
+  getSetTargets,
+  lastPerformances,
+  nextUnfinished,
+} from "../src/workoutProgress";
+import { calculatePlates, formatPlatesPerSide } from "../src/utils/plates";
 import { computeLayoffReturn } from "../src/layoffReturn";
 import { SetLogger } from "../src/components/SetLogger";
 import { RestTimer } from "../src/components/RestTimer";
 import { ExerciseProgressStrip } from "../src/components/ExerciseProgressStrip";
 import { WorkoutSummary } from "../src/components/WorkoutSummary";
-import { SetLog, ExerciseLog, WorkoutLogRow, ExerciseWeightInput, CurrentSessionData, CurrentSessionRow, CycleStateInput, ProfileRow, TrainingDay, WeekNumber } from "../src/types";
+import {
+  SetLog,
+  WorkoutLogRow,
+  ExerciseWeightInput,
+  CurrentSessionData,
+  CurrentSessionRow,
+  CycleStateInput,
+  ProfileRow,
+} from "../src/types";
 import { generateWarmupSets } from "../src/hooks/useWarmup";
-import { WarmupSuggestion } from "../src/components/WarmupSuggestion";
-import { colors, typography, spacing, radius, fonts } from "../src/theme";
+import { colors, typography, spacing, fonts } from "../src/theme";
 
 export default function WorkoutScreen() {
   const router = useRouter();
@@ -25,32 +46,41 @@ export default function WorkoutScreen() {
   const cycleState = (useSelector(cycle_state$) ?? null) as CycleStateInput | null;
   const weights = (useSelector(weights$) ?? {}) as Record<string, ExerciseWeightInput>;
   const profile = useSelector(profile$) as ProfileRow | undefined;
-  const workoutsRecord = (useSelector(workouts$) ?? {}) as Record<string, WorkoutLogRow>;
-  const history = useMemo(() =>
-    Object.values(workoutsRecord).sort((a, b) => a.date.localeCompare(b.date)),
+  const workoutsRecord = useSelector(workouts$) as Record<string, WorkoutLogRow> | undefined;
+  const history = useMemo(
+    () =>
+      Object.values(workoutsRecord ?? {}).sort(
+        (a, b) =>
+          a.date.localeCompare(b.date) || (a.completed_at ?? "").localeCompare(b.completed_at ?? "")
+      ),
     [workoutsRecord]
   );
   // Return-from-layoff weight easing (separate from the program's set-cutting
   // deload). Reduces the working-weight target and ramps it back over weeks.
   const layoff = useMemo(
-    () => computeLayoffReturn(history.map((w) => w.date), new Date()),
+    () =>
+      computeLayoffReturn(
+        history.map((w) => w.date),
+        new Date()
+      ),
     [history]
   );
   const isLoading = !profile;
-  const { startWorkout, logSet, undoLastSet, failPr, finishWorkout, discardWorkout } =
-    useWorkout();
+  const { startWorkout, logSet, undoLastSet, failPr, finishWorkout, discardWorkout } = useWorkout();
   const timer = useTimer();
 
   const [currentExerciseIndex, setCurrentExerciseIndex] = useState(0);
-  const [currentSetIndex, setCurrentSetIndex] = useState(0);
+  const [skipped, setSkipped] = useState<ReadonlySet<number>>(() => new Set());
   const [isComplete, setIsComplete] = useState(false);
   const hasStartedRef = useRef(false);
-  const [warmupDismissed, setWarmupDismissed] = useState<Record<number, boolean>>({});
   const [ready, setReady] = useState(false);
-  const [undoMessage, setUndoMessage] = useState<string | null>(null);
+  const [undo, setUndo] = useState<{ message: string; run: () => void } | null>(null);
   const [elapsedTime, setElapsedTime] = useState("");
-  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const undoCallbackRef = useRef<(() => void) | null>(null);
+
+  const targets = useMemo(
+    () => (currentSession ? getSetTargets(currentSession, cycleState?.is_deload ?? false) : []),
+    [currentSession, cycleState?.is_deload]
+  );
 
   // Wait for current_session$ to hydrate before deciding whether to resume or
   // start fresh.  We set ready=true as soon as the observable has a non-undefined
@@ -94,24 +124,19 @@ export default function WorkoutScreen() {
 
   // Start or resume workout on mount
   useEffect(() => {
-    if (!ready || isLoading || hasStartedRef.current) return;
+    if (!ready || isLoading || !cycleState || hasStartedRef.current) return;
 
     if (currentSession) {
       // Resume: find where we left off
       hasStartedRef.current = true;
-      resumeSession(currentSession);
-    } else if (cycleState) {
+      const first = nextUnfinished(currentSession.exercises, targets, -1);
+      if (first === -1) setIsComplete(true);
+      else setCurrentExerciseIndex(first);
+    } else {
       hasStartedRef.current = true;
       startWorkout();
     }
-  }, [ready, isLoading, currentSession, cycleState]);
-
-  // Clear undo timer on unmount
-  useEffect(() => {
-    return () => {
-      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-    };
-  }, []);
+  }, [ready, isLoading, currentSession, cycleState, targets, startWorkout]);
 
   // Elapsed workout time
   useEffect(() => {
@@ -133,47 +158,12 @@ export default function WorkoutScreen() {
     return () => clearInterval(interval);
   }, [currentSession?.started_at]);
 
-  const resumeSession = (sessionData: CurrentSessionData) => {
-    const programDay = getProgramDay(sessionData.day as TrainingDay);
-
-    for (let i = 0; i < sessionData.exercises.length; i++) {
-      const ex = sessionData.exercises[i];
-      const programEx = programDay.exercises.find((pe) => pe.key === ex.key);
-      if (!programEx) continue;
-      const totalSets = getSetsForWeek(
-        programEx,
-        sessionData.week as WeekNumber,
-        cycleState?.is_deload ?? false
-      );
-
-      if (ex.sets.length < totalSets) {
-        setCurrentExerciseIndex(i);
-        setCurrentSetIndex(ex.sets.length);
-        return;
-      }
-    }
-
-    setIsComplete(true);
-  };
-
-  // Determine current exercise info from the session
-  const session = currentSession;
-  const exercises = session?.exercises ?? [];
+  const exercises = currentSession?.exercises ?? [];
   const currentExercise = exercises[currentExerciseIndex];
-
-  // Get program info for current exercise
-  const programDay =
-    cycleState ? getProgramDay(session?.day ?? cycleState.next_day) : null;
-  const programExercise = programDay?.exercises.find(
-    (pe) => pe.key === currentExercise?.key
-  );
-  const totalSets = programExercise && cycleState
-    ? getSetsForWeek(
-        programExercise,
-        cycleState.week_number,
-        cycleState.is_deload
-      )
-    : 0;
+  const currentSetIndex = currentExercise?.sets.length ?? 0;
+  const totalSets = targets[currentExerciseIndex] ?? 0;
+  const units = profile?.units ?? "lb";
+  const finishedLift = currentSetIndex >= totalSets;
 
   // Target weight for current exercise
   const targetWeight =
@@ -190,204 +180,138 @@ export default function WorkoutScreen() {
     currentExercise?.type !== "black" &&
     weights[currentExercise?.key]?.pr_status === "pending";
 
-  // Previous performance
-  const getPreviousPerformance = (): string | null => {
-    if (!currentExercise) return null;
-    for (let i = history.length - 1; i >= 0; i--) {
-      const log = history[i];
-      const exLog = log.exercises.find((e) => e.key === currentExercise.key);
-      if (exLog && exLog.sets.length > currentSetIndex) {
-        const prevSet = exLog.sets[currentSetIndex];
-        return `Last: ${prevSet.weight}${profile?.units ?? "lb"} x ${prevSet.reps}`;
-      }
-    }
-    return null;
-  };
-
-  const isChinups = currentExercise?.key.startsWith("chinups") ?? false;
-
-  // Warmup logic: show for first set of non-black exercises.  Exclude chinups —
-  // their stored weight is *added* load (not absolute barbell weight), so a
-  // 45 lb "empty bar" + percentage barbell ramp is meaningless for a pull-up.
-  const showWarmup =
-    currentSetIndex === 0 &&
-    currentExercise?.type !== "black" &&
-    !isChinups &&
-    !warmupDismissed[currentExerciseIndex];
-
-  const barWeight = (profile?.units ?? "lb") === "kg" ? 20 : 45;
-  const warmupSets = showWarmup
-    ? generateWarmupSets(targetWeight, barWeight)
-    : [];
-
-  const showUndo = useCallback((message: string, callback: () => void) => {
-    undoCallbackRef.current = callback;
-    setUndoMessage(message);
-    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-    undoTimerRef.current = null;
-  }, []);
-
-  const handleNavigateTo = useCallback((targetIndex: number) => {
-    if (targetIndex === currentExerciseIndex) return;
-    timer.dismiss();
-    setCurrentExerciseIndex(targetIndex);
-    const ex = exercises[targetIndex];
-    const logged = ex?.sets?.length ?? 0;
-    setCurrentSetIndex(logged);
-    setIsComplete(false);
-  }, [currentExerciseIndex, exercises, timer]);
-
-  const handleSkipExercise = useCallback(() => {
-    const prevExIndex = currentExerciseIndex;
-    const prevSetIndex = currentSetIndex;
-    const skippedName = currentExercise?.name ?? "exercise";
-
-    if (currentExerciseIndex >= exercises.length - 1) {
-      setIsComplete(true);
-    } else {
-      const nextIdx = currentExerciseIndex + 1;
-      setCurrentExerciseIndex(nextIdx);
-      setCurrentSetIndex(exercises[nextIdx]?.sets?.length ?? 0);
-    }
-
-    timer.dismiss();
-    showUndo(`Skipped ${skippedName}`, () => {
-      setCurrentExerciseIndex(prevExIndex);
-      setCurrentSetIndex(prevSetIndex);
-      setIsComplete(false);
-    });
-  }, [currentExerciseIndex, currentSetIndex, currentExercise, exercises.length, timer, showUndo]);
-
-  const handleCompleteSet = useCallback(
-    async (set: SetLog) => {
-      if (!cycleState || !programExercise || !currentExercise) return;
-
-      await logSet(currentExerciseIndex, set);
-
-      // Show undo toast
-      const prevExIdx = currentExerciseIndex;
-      const prevSetIdx = currentSetIndex;
-      showUndo("Set logged", () => {
-        const success = undoLastSet();
-        if (success) {
-          setCurrentExerciseIndex(prevExIdx);
-          setCurrentSetIndex(prevSetIdx);
-          setIsComplete(false);
-        }
-      });
-
-      // Dismiss warmup after first working set is logged
-      if (currentSetIndex === 0) {
-        setWarmupDismissed((prev) => ({ ...prev, [currentExerciseIndex]: true }));
-      }
-
-      const nextSetIdx = currentSetIndex + 1;
-      const isLastSetOfExercise = nextSetIdx >= totalSets;
-
-      if (isPrAttempt && set.is_pr && (set.reps < currentExercise.reps || set.failed)) {
-        failPr(currentExercise.key);
-      }
-
-      // Start rest timer (skip after last set of last exercise)
-      const isLastWorkoutSet =
-        isLastSetOfExercise && currentExerciseIndex >= exercises.length - 1;
-      if (!isLastWorkoutSet) {
-        const isCompound =
-          currentExercise.type === "red" || currentExercise.type === "blue";
-        const restSeconds = isCompound
-          ? profile?.rest_timer_compound ?? 180
-          : profile?.rest_timer_accessory ?? 90;
-        timer.start(restSeconds);
-      }
-
-      // Advance to next set or next exercise
-      if (isLastSetOfExercise) {
-        const nextExIdx = currentExerciseIndex + 1;
-        if (nextExIdx >= exercises.length) {
-          setIsComplete(true);
-        } else {
-          setCurrentExerciseIndex(nextExIdx);
-          setCurrentSetIndex(0);
-        }
-      } else {
-        setCurrentSetIndex(nextSetIdx);
-      }
-    },
-    [
-      currentExerciseIndex,
-      currentSetIndex,
-      totalSets,
-      cycleState,
-      programExercise,
-      currentExercise,
-      isPrAttempt,
-      exercises.length,
-      profile,
-      timer,
-      session,
-      showUndo,
-      undoLastSet,
-    ]
+  const exerciseKey = currentExercise?.key;
+  const previous = useMemo(
+    () => (exerciseKey ? lastPerformances(history, exerciseKey) : []),
+    [history, exerciseKey]
   );
 
-  const handleUndo = useCallback(() => {
-    undoCallbackRef.current?.();
-    setUndoMessage(null);
-    undoCallbackRef.current = null;
-    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-  }, []);
+  const isChinups = currentExercise?.key.startsWith("chinups") ?? false;
+  const barWeight = units === "kg" ? 20 : 45;
+  const isBarbell = !isChinups && currentExercise?.type !== "black";
+  const warmupSets =
+    currentSetIndex === 0 && isBarbell ? generateWarmupSets(targetWeight, barWeight) : [];
+  const plates =
+    isBarbell && targetWeight > barWeight
+      ? formatPlatesPerSide(calculatePlates(targetWeight, units).plates)
+      : "";
+  const nextIndex = nextUnfinished(exercises, targets, currentExerciseIndex, skipped);
 
-  const handleFinish = useCallback(async () => {
-    await finishWorkout();
-    router.replace("/(tabs)");
-  }, [finishWorkout, router]);
+  function navigateTo(index: number) {
+    if (!exercises[index]) return;
+    if (skipped.has(index)) {
+      const remaining = new Set(skipped);
+      remaining.delete(index);
+      setSkipped(remaining);
+    }
+    setCurrentExerciseIndex(index);
+    setIsComplete(false);
+  }
 
-  const handleDiscard = useCallback(async () => {
-    await discardWorkout();
+  function moveOn() {
+    if (nextIndex === -1) {
+      timer.dismiss();
+      setIsComplete(true);
+    } else {
+      navigateTo(nextIndex);
+    }
+  }
+
+  function skipExercise() {
+    const before = skipped;
+    setSkipped(new Set(skipped).add(currentExerciseIndex));
+    setUndo({
+      message: `Skipped ${currentExercise.name}`,
+      run: () => {
+        setSkipped(before);
+        setCurrentExerciseIndex(currentExerciseIndex);
+        setIsComplete(false);
+      },
+    });
+    moveOn();
+  }
+
+  // Keep the guard on this screen so it also covers transitions between lifts.
+  const lastTapAt = useRef(0);
+  function handleCompleteSet(set: SetLog) {
+    if (!cycleState || !currentExercise || finishedLift) return;
+    const now = Date.now();
+    if (now - lastTapAt.current < 500) return;
+    if (!logSet(currentExerciseIndex, set, currentSetIndex)) return;
+    lastTapAt.current = now;
+
+    const missed = set.failed || set.reps < currentExercise.reps;
+    if (isPrAttempt && set.is_pr && missed) failPr(currentExercise.key);
+
+    setUndo({
+      message: `${currentExercise.name} · ${set.weight} ${units} × ${set.reps}${set.failed ? " · Failed" : ""}`,
+      run: () => {
+        if (undoLastSet()) {
+          timer.dismiss();
+          lastTapAt.current = 0;
+          setCurrentExerciseIndex(currentExerciseIndex);
+          setIsComplete(false);
+        }
+      },
+    });
+
+    const lastSet = currentSetIndex + 1 >= totalSets;
+    if (!lastSet || nextIndex !== -1) {
+      const seconds =
+        currentExercise.type === "black"
+          ? (profile?.rest_timer_accessory ?? 90)
+          : (profile?.rest_timer_compound ?? 180);
+      if (seconds > 0) timer.start(seconds);
+      else timer.dismiss();
+    }
+    if (lastSet) moveOn();
+  }
+
+  const undoBar = undo && (
+    <View style={styles.undoToast}>
+      <Text style={styles.undoText}>{undo.message}</Text>
+      <TouchableOpacity
+        onPress={() => {
+          undo.run();
+          setUndo(null);
+        }}
+        style={styles.undoButton}
+        accessibilityLabel="Undo"
+        accessibilityRole="button"
+      >
+        <Text style={styles.undoButtonText}>UNDO</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  const handleFinish = () => {
+    finishWorkout();
     router.replace("/(tabs)");
-  }, [discardWorkout, router]);
+  };
+
+  const handleDiscard = () => {
+    discardWorkout();
+    router.replace("/(tabs)");
+  };
 
   // Discard from the active screen, gated behind a confirm so it isn't a
   // fat-finger hazard.  discardWorkout() clears the session without advancing
   // the cycle or writing a log.
-  const confirmDiscard = useCallback(() => {
+  const confirmDiscard = () => {
     if (Platform.OS === "web") {
       if (window.confirm("Discard workout? Your progress this session will be lost.")) {
         handleDiscard();
       }
     } else {
-      Alert.alert(
-        "Discard Workout",
-        "Your progress this session will be lost.",
-        [
-          { text: "Cancel", style: "cancel" },
-          { text: "Discard", style: "destructive", onPress: () => handleDiscard() },
-        ]
-      );
+      Alert.alert("Discard Workout", "Your progress this session will be lost.", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Discard", style: "destructive", onPress: () => handleDiscard() },
+      ]);
     }
-  }, [handleDiscard]);
-
-  const handleTimerDismiss = useCallback(() => {
-    timer.dismiss();
-  }, [timer]);
-
-  const handleTimerAdjust = useCallback((seconds: number) => {
-    timer.adjust(seconds);
-  }, [timer]);
-
-  // Get list of PRs hit for summary
-  const prsHit: string[] = exercises
-    .filter((ex) => {
-      if (ex.type === "black") return false;
-      const w = weights[ex.key];
-      if (!w || w.pr_status !== "pending") return false;
-      const prSets = ex.sets.filter((s) => s.is_pr);
-      return prSets.length > 0 && prSets.every((s) => s.reps >= ex.reps && !s.failed);
-    })
-    .map((ex) => ex.name);
+  };
 
   // Loading state
-  if (isLoading || (!session && !isComplete)) {
+  if (isLoading || !currentSession || !cycleState) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={colors.accent} />
@@ -398,29 +322,24 @@ export default function WorkoutScreen() {
 
   // Summary screen
   if (isComplete) {
+    const completed = completedExercises(exercises, targets, weights);
     return (
-      <View style={[styles.container, { paddingTop: insets.top }]}>
+      <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <WorkoutSummary
-          exercises={exercises}
-          prsHit={prsHit}
+          exercises={completed}
+          targets={targets}
+          onResume={navigateTo}
           onFinish={handleFinish}
-          onDiscard={handleDiscard}
+          onDiscard={confirmDiscard}
           isFirstWorkout={history.length === 0}
         />
-        {undoMessage ? (
-          <View style={styles.undoToast}>
-            <Text style={styles.undoText}>{undoMessage}</Text>
-            <TouchableOpacity onPress={handleUndo} style={styles.undoButton} accessibilityLabel="Undo" accessibilityRole="button">
-              <Text style={styles.undoButtonText}>Undo</Text>
-            </TouchableOpacity>
-          </View>
-        ) : null}
+        {undoBar}
       </View>
     );
   }
 
   // Active set logging
-  if (!currentExercise || !programExercise) {
+  if (!currentExercise) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={colors.accent} />
@@ -433,12 +352,9 @@ export default function WorkoutScreen() {
       <View style={styles.statusStrip}>
         <Text style={styles.statusLabel}>● SESSION · LIVE</Text>
         <View style={styles.statusRight}>
-          {elapsedTime ? (
-            <Text style={styles.elapsedTime}>{elapsedTime}</Text>
-          ) : null}
+          {elapsedTime ? <Text style={styles.elapsedTime}>{elapsedTime}</Text> : null}
           <TouchableOpacity
             onPress={confirmDiscard}
-            hitSlop={12}
             accessibilityLabel="Discard workout"
             accessibilityRole="button"
             style={styles.discardActive}
@@ -450,75 +366,45 @@ export default function WorkoutScreen() {
 
       <ExerciseProgressStrip
         exercises={exercises}
+        targets={targets}
         currentIndex={currentExerciseIndex}
-        onNavigateTo={handleNavigateTo}
+        onNavigateTo={navigateTo}
       />
 
-      {showWarmup && warmupSets.length > 0 && (
-        <WarmupSuggestion
-          warmupSets={warmupSets}
-          units={profile?.units ?? "lb"}
-          onDismiss={() =>
-            setWarmupDismissed((prev) => ({
-              ...prev,
-              [currentExerciseIndex]: true,
-            }))
+      {(timer.isRunning || timer.isComplete) && (
+        <RestTimer
+          secondsLeft={timer.secondsLeft}
+          totalDuration={timer.totalDuration}
+          isComplete={timer.isComplete}
+          progress={timer.progress}
+          onDismiss={timer.dismiss}
+          onAdjust={timer.adjust}
+          nextExercise={currentExercise.name}
+          prescription={
+            finishedLift
+              ? "All sets logged"
+              : `Set ${currentSetIndex + 1}/${totalSets} · ${isChinups ? "+" : ""}${targetWeight} ${units} × ${currentExercise.reps}${currentExercise.type === "black" ? "+" : ""}`
           }
+          plates={!finishedLift && plates ? `${plates} ${units} per side` : null}
         />
       )}
 
-      <RestTimer
-        secondsLeft={timer.secondsLeft}
-        totalDuration={timer.totalDuration}
-        isRunning={timer.isRunning}
-        isComplete={timer.isComplete}
-        progress={timer.progress}
-        onDismiss={handleTimerDismiss}
-        onAdjust={handleTimerAdjust}
-        nextExerciseName={
-          timer.isRunning && currentSetIndex === 0
-            ? currentExercise?.name
-            : undefined
-        }
-        exerciseProgress={
-          timer.isRunning
-            ? `Exercise ${currentExerciseIndex + 1} of ${exercises.length}`
-            : undefined
-        }
-      />
-
       <SetLogger
-        key={currentExercise.key}
-        exerciseName={currentExercise.name}
-        exerciseKey={currentExercise.key}
-        exerciseType={currentExercise.type}
-        setNumber={currentSetIndex + 1}
+        key={`${currentExercise.key}:${currentSetIndex}:${targetWeight}`}
+        exercise={currentExercise}
         totalSets={totalSets}
-        targetReps={currentExercise.reps}
         weight={targetWeight}
         isPrAttempt={isPrAttempt}
-        previousPerformance={getPreviousPerformance()}
-        units={profile?.units ?? "lb"}
+        previous={previous}
+        warmupSets={warmupSets}
+        units={units}
         isChinups={isChinups}
         onComplete={handleCompleteSet}
-        onWeightChange={() => {}}
-        onSkip={handleSkipExercise}
-        lastSet={
-          currentExercise.sets.length > 0
-            ? currentExercise.sets[currentExercise.sets.length - 1]
-            : null
-        }
-        loggedSets={currentExercise.sets}
+        onSkip={skipExercise}
+        onNext={moveOn}
+        nextExercise={exercises[nextIndex]?.name}
       />
-
-      {undoMessage ? (
-        <View style={styles.undoToast}>
-          <Text style={styles.undoText}>{undoMessage}</Text>
-          <TouchableOpacity onPress={handleUndo} style={styles.undoButton} accessibilityLabel="Undo" accessibilityRole="button">
-            <Text style={styles.undoButtonText}>Undo</Text>
-          </TouchableOpacity>
-        </View>
-      ) : null}
+      {undoBar}
     </View>
   );
 }
@@ -544,7 +430,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
+    minHeight: 44,
   },
   statusLabel: {
     color: colors.accent,
@@ -565,23 +451,18 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   discardActive: {
-    borderWidth: 1,
-    borderColor: colors.hairlineStrong,
+    minHeight: 44,
+    justifyContent: "center",
     paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
   },
   discardActiveText: {
-    color: colors.textTertiary,
+    color: colors.textSecondary,
     fontFamily: fonts.mono,
     fontSize: 10,
     letterSpacing: 1.6,
   },
   undoToast: {
-    marginHorizontal: spacing.md,
-    marginTop: spacing.sm,
     backgroundColor: colors.surface,
-    borderRadius: 0,
-    paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
     flexDirection: "row",
     justifyContent: "space-between",
@@ -590,7 +471,8 @@ const styles = StyleSheet.create({
     borderColor: colors.hairline,
   },
   undoText: {
-    color: colors.textSecondary,
+    flex: 1,
+    color: colors.text,
     fontFamily: fonts.mono,
     fontSize: 11,
     letterSpacing: 1,

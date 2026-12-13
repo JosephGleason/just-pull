@@ -5,65 +5,67 @@ import { colors, fonts } from "../theme";
 
 interface ExerciseProgressStripProps {
   exercises: ExerciseLog[];
+  targets: number[];
   currentIndex: number;
   onNavigateTo: (index: number) => void;
 }
 
-function getTabLabel(name: string): string {
-  return name.length > 7 ? name.slice(0, 7) : name;
-}
-
-type TabStatus = "done" | "active" | "upcoming";
-
-function getStatus(
-  index: number,
-  currentIndex: number,
-  setsLogged: number
-): TabStatus {
-  if (index === currentIndex) return "active";
-  if (index < currentIndex) return "done";
-  return "upcoming";
-}
+const shortNames: Record<string, string> = {
+  "Incline Press": "Incline",
+  "Tricep Ext": "Triceps",
+  "Calf Raise": "Calves",
+  "Rear Delt Fly": "Rear fly",
+  "Lat Raise": "Lateral",
+};
 
 export function ExerciseProgressStrip({
   exercises,
+  targets,
   currentIndex,
   onNavigateTo,
 }: ExerciseProgressStripProps) {
   return (
     <View style={styles.container}>
-      {exercises.map((ex, i) => {
-        const status = getStatus(i, currentIndex, ex.sets.length);
-        const isCurrent = i === currentIndex;
-        const isLast = i === exercises.length - 1;
-
+      {exercises.map((ex, index) => {
+        const selected = index === currentIndex;
+        const logged = ex.sets.length;
+        const target = targets[index];
+        const done = target > 0 && logged >= target;
         return (
           <TouchableOpacity
             key={ex.key}
-            style={[
-              styles.tab,
-              status === "active" && styles.tabActive,
-              !isLast && styles.tabDivider,
-            ]}
-            disabled={isCurrent}
-            onPress={() => onNavigateTo(i)}
+            style={[styles.tab, selected && styles.selected]}
+            disabled={selected}
+            onPress={() => onNavigateTo(index)}
             activeOpacity={0.7}
-            hitSlop={{ top: 6, bottom: 6 }}
-            accessibilityLabel={`${ex.name}, ${status}, tap to navigate to this exercise`}
-            accessibilityRole={isCurrent ? "text" : "button"}
+            accessibilityRole="button"
+            accessibilityLabel={`${ex.name}, ${logged} of ${target} sets logged${done ? ", complete" : ""}`}
+            accessibilityState={{ selected, disabled: selected }}
           >
             <Text
-              style={[
-                styles.tabText,
-                status === "done" && styles.tabTextDone,
-                status === "active" && styles.tabTextActive,
-                status === "upcoming" && styles.tabTextUpcoming,
-              ]}
+              style={[styles.name, selected && styles.dark]}
               numberOfLines={1}
+              adjustsFontSizeToFit
             >
-              {status === "done" ? "✓ " : ""}
-              {getTabLabel(ex.name).toUpperCase()}
+              {(shortNames[ex.name] ?? ex.name).toUpperCase()}
             </Text>
+            <Text style={[styles.count, done && styles.done, selected && styles.dark]}>
+              {done ? "✓ " : ""}
+              {logged}/{target}
+            </Text>
+            <View style={styles.segments}>
+              {Array.from({ length: target }, (_, i) => (
+                <View
+                  key={i}
+                  style={[
+                    styles.segment,
+                    selected && styles.unfilled,
+                    i < logged && (selected ? styles.recorded : styles.filled),
+                    ex.sets[i]?.failed && styles.missed,
+                  ]}
+                />
+              ))}
+            </View>
           </TouchableOpacity>
         );
       })}
@@ -72,38 +74,26 @@ export function ExerciseProgressStrip({
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flexDirection: "row",
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
-  },
+  container: { flexDirection: "row", backgroundColor: colors.hairline, gap: 1, paddingVertical: 1 },
   tab: {
     flex: 1,
-    paddingVertical: 10,
+    minWidth: 0,
+    minHeight: 54,
+    paddingVertical: 6,
+    paddingHorizontal: 2,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: colors.surface,
   },
-  tabActive: {
-    backgroundColor: colors.text,
-  },
-  tabDivider: {
-    borderRightWidth: 1,
-    borderRightColor: colors.hairlineSoft,
-  },
-  tabText: {
-    fontFamily: fonts.mono,
-    fontSize: 10,
-    letterSpacing: 1.4,
-    textTransform: "uppercase",
-    color: colors.textTertiary,
-  },
-  tabTextDone: {
-    color: colors.textSecondary,
-  },
-  tabTextActive: {
-    color: colors.textInverse,
-  },
-  tabTextUpcoming: {
-    color: colors.textTertiary,
-  },
+  selected: { backgroundColor: colors.text },
+  name: { color: colors.textSecondary, fontFamily: fonts.mono, fontSize: 10, letterSpacing: 0.5 },
+  count: { color: colors.text, fontFamily: fonts.monoBold, fontSize: 14, lineHeight: 20 },
+  done: { color: colors.green },
+  segments: { flexDirection: "row", gap: 2, width: "80%", marginTop: 3 },
+  segment: { flex: 1, height: 3, backgroundColor: colors.hairlineStrong },
+  unfilled: { backgroundColor: "#CDC9C2" },
+  recorded: { backgroundColor: colors.accent },
+  filled: { backgroundColor: colors.text },
+  missed: { backgroundColor: colors.red },
+  dark: { color: colors.textInverse },
 });

@@ -1,7 +1,9 @@
-(global as any).IS_REACT_ACT_ENVIRONMENT = true;
-
 import React from "react";
 import { act, create } from "react-test-renderer";
+import { useTimer } from "../hooks/useTimer";
+import * as Haptics from "expo-haptics";
+
+(global as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 let mockAppStateCallback: ((state: string) => void) | null = null;
 
@@ -19,7 +21,6 @@ jest.mock("expo-haptics", () => ({
   NotificationFeedbackType: { Success: "success" },
 }));
 
-import { useTimer } from "../hooks/useTimer";
 
 type TimerResult = ReturnType<typeof useTimer>;
 
@@ -112,7 +113,6 @@ describe("useTimer", () => {
   });
 
   test("timer completes and fires haptic", () => {
-    const Haptics = require("expo-haptics");
     const { result } = renderTimerHook();
     act(() => result.current.start(3));
     act(() => jest.advanceTimersByTime(4000));
@@ -155,4 +155,17 @@ describe("useTimer", () => {
     act(() => { mockAppStateCallback?.("active"); });
     expect(result.current.secondsLeft).toBe(30);
   });
+});
+
+test("changing rest time updates the total and preserves time already spent", () => {
+  const { result } = renderTimerHook();
+  act(() => result.current.start(60));
+  act(() => jest.advanceTimersByTime(20000));
+  act(() => result.current.adjust(30));
+  expect(result.current.totalDuration).toBe(90);
+  expect(result.current.progress).toBeCloseTo(20 / 90);
+  act(() => result.current.adjust(-60));
+  expect(result.current.totalDuration).toBe(30);
+  expect(result.current.secondsLeft).toBe(10);
+  expect(result.current.progress).toBeCloseTo(20 / 30);
 });
