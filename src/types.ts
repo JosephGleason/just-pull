@@ -115,14 +115,22 @@ export interface SessionExercise extends ExerciseLog {
   startingWeight?: number;
 }
 
+export interface WarmupProgress {
+  plan: string;
+  count: number;
+}
+
 export type RestDeadline = { endAt: number; totalDuration: number };
+
+export type SetDraft = { key: string; setIndex: number; load?: number; reps?: number };
 
 export interface WorkoutPosition {
   index: number;
   skipped: number[];
   review: boolean;
   rest?: RestDeadline;
-  draft?: { key: string; setIndex: number; load?: number; reps?: number };
+  draft?: SetDraft;
+  otherDrafts?: Record<number, SetDraft>;
 }
 
 export interface CurrentSessionData {
@@ -132,6 +140,7 @@ export interface CurrentSessionData {
   cycle: number;
   exercises: SessionExercise[];
   attempts?: Record<string, number>;
+  warmups?: Record<string, WarmupProgress>;
   position?: WorkoutPosition;
 }
 export interface CurrentSessionRow extends DbRow {

@@ -1,3 +1,4 @@
+import { pairedLift, eachWeight } from "../../src/setEntry";
 import React, { useState, useMemo } from "react";
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -313,7 +314,7 @@ function SessionDetail({ workout }: { workout: WorkoutLogRow }) {
           ]}
         >
           <Text style={styles.detailExName}>{ex.name}</Text>
-          {!!ex.replaces && <Text style={styles.substitute}>SWAP FOR {scheduledName(ex).toUpperCase()}</Text>}
+          {!!ex.replaces && <Text style={styles.substitute}>SWAP FOR {scheduledName(ex).toUpperCase()}{pairedLift(ex) ? " · TOTAL WEIGHT" : ""}</Text>}
           <View style={styles.detailSets}>
             {ex.sets.map((s, si) => (
               <TouchableOpacity key={si} style={styles.setTile} accessibilityRole="button"
@@ -322,6 +323,7 @@ function SessionDetail({ workout }: { workout: WorkoutLogRow }) {
                 <Text style={[styles.detailSetText, s.failed && { color: colors.red }]}>
                   {s.failed ? "✗ " : ""}{display(s.weight)}{"×"}{s.reps}{s.is_amrap ? "*" : ""}
                   {s.is_pr && <Text style={styles.detailPR}> PR</Text>}
+                  {pairedLift(ex) && <Text style={styles.each}>{`\n${eachWeight(display(s.weight))} each`}</Text>}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -516,6 +518,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.hairlineSoft,
   },
+  each: { fontSize: 11, color: "#B9B4AA", fontFamily: fonts.mono },
   substitute: { color: colors.accentHot, fontFamily: fonts.mono, fontSize: 11, marginBottom: 4 },
   detailExName: {
     fontFamily: fonts.semiBold,

@@ -10,6 +10,7 @@ import { advanceCycleState, resetPrsForNewCycle } from "./useCycleState";
 import { weights$, cycle_state$, current_session$, increments$, workouts$ } from "../lib/store";
 import { correctLiveSet, correctSavedSet, type SetChange } from "../setCorrections";
 import { workoutRecords } from "../records";
+import { countWarmups, type WarmupPlan } from "../warmups";
 import { localDay } from "../utils/date";
 import { auth$ } from "../lib/auth";
 
@@ -88,6 +89,21 @@ export function useWorkout() {
     const active = ownSession(startedAt);
     if (!active) return false;
     current_session$.data.set({ ...active.data, position });
+    return true;
+  }
+
+  function markWarmup(
+    startedAt: string, slot: number, key: string, plan: WarmupPlan, expected: number, delta: 1 | -1,
+  ) {
+    const session = ownSession(startedAt)?.data as CurrentSessionData | undefined;
+    const lift = session?.exercises[slot];
+    if (!session || !lift || lift.key !== key || lift.sets.length ||
+        session.position?.review || (session.position && session.position.index !== slot)) return false;
+    const current = countWarmups(plan, session.warmups?.[key]);
+    const count = current + delta;
+    if (current !== expected || count < 0 || count > plan.total) return false;
+    const warmups = { ...session.warmups, [key]: { plan: plan.id, count } };
+    current_session$.data.set({ ...session, warmups });
     return true;
   }
 
@@ -182,9 +198,10 @@ export function useWorkout() {
   const undoLastSet = () => {
     if (!lastSessionSnapshotRef.current) return false;
     const previous = lastSessionSnapshotRef.current;
-    if (!ownSession(previous.started_at)) return false;
+    const active = ownSession(previous.started_at);
+    if (!active) return false;
     current_session$.data.set({
-      ...previous, position: previous.position && { ...previous.position, rest: undefined },
+      ...previous, warmups: active.data.warmups, position: previous.position && { ...previous.position, rest: undefined },
     });
     // Roll back any failPr mutation that accompanied the undone set.
     if (lastWeightsSnapshotRef.current) {
@@ -314,6 +331,7 @@ export function useWorkout() {
   return {
     startWorkout,
     rememberPosition,
+    markWarmup,
     swapExercise,
     logSet,
     editLiveSet,

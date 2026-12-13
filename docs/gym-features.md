@@ -1,16 +1,18 @@
 # Just Pull gym features
 
+See [Workout tools](workout-tools.md) for typed entries, the warm-up checklist, dumbbells, rest times and illustrated guides.
+
 ## On the phone
 
 - Tap a lift on **Today** and choose **Add setup note**, or tap **Note** during a workout. Pin a reminder such as “Seat 4, back pad 2”. Tap the reminder to edit or remove it. Four- and eight-rep days share the same setup for that lift.
 - Open **≡ → Gym Plates** or **Plates → Gym Plates**. Enter the empty bar weight. Count matched pairs of each plate size. Zero means that size is unavailable. Save to update the plate diagram, warm-ups and next-set hints. Pounds and kilograms have separate racks.
 - When the chosen load is unavailable, tap a nearby total to change the weight before logging. Use the diagram to preview adjacent loads. If you used different equipment, the confirmation lets you record what you actually lifted. Your programmed target is still the reference for a record attempt.
-- Tap **Swap** beside a lift for another exercise today. Choose a starting weight for the substitute. For two dumbbells enter their combined weight. **Swap → Return to** switches back. Already logged sets stay with the exercise performed. A full visit to the gym can include several movements in the same scheduled slot.
+- Tap **Swap** beside a lift for another exercise today. Choose a starting weight for the substitute. For a two-dumbbell replacement enter one under **Per Hand** or switch to **Total** to enter the pair. Confirm the displayed combined weight. **Swap → Return to** switches back. Already logged sets stay with the exercise performed. A full visit to the gym can include several movements in the same scheduled slot.
 - Review saved exercises in **Hist**. Tap the workout to see its sets and any replacements. **Prog → Strength → Swap History** shows the last three sessions for each substitute and rep range. This section appears after the first saved swap.
 
 ## How the data stays separate
 
-Your setup notes, display units and both racks are saved on this phone and backed up to your signed-in account. Check **≡ → Gym Backup** before changing phones. Wait for **Backed up**, or **No changes** if you have no custom settings. The separate workout indicator covers workouts and the current session.
+Your setup notes, individual rest timers, display units and both racks are saved on this phone and backed up to your signed-in account. Check **≡ → Gym Backup** before changing phones. Wait for **Backed up**, or **No changes** if you have no custom settings. The separate workout indicator covers workouts and the current session.
 
 **Export Data** includes local gym settings. Treat the file as personal. Uninstalling or clearing phone storage can erase changes that have yet to reach your account. See [Workout reliability](workout-reliability.md) for recovery, account storage limits and privacy.
 

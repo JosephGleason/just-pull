@@ -1,148 +1,116 @@
-import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
-import { WarmupSet } from "../hooks/useWarmup";
-import { colors, typography, spacing, fonts } from "../theme";
-import { usePlates } from "../hooks/useGym";
+import React, { useRef, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { colors, fonts } from "../theme";
+import { formatPlatesPerSide, type PlateInfo } from "../utils/plates";
 import type { Units } from "../types";
-import { formatPlatesPerSide } from "../utils/plates";
+import type { WarmupPlan } from "../warmups";
+import { GymSheet, ui } from "./GymSheet";
 
-interface WarmupSuggestionProps {
-  warmupSets: WarmupSet[];
+interface Props {
+  plan: WarmupPlan;
+  name: string;
   units: Units;
+  checked: number;
+  onChange: (delta: 1 | -1) => boolean;
   onDismiss: () => void;
 }
 
-export function WarmupSuggestion({
-  warmupSets,
-  units,
-  onDismiss,
-}: WarmupSuggestionProps) {
-  const { rack, calculate } = usePlates(units);
-  if (warmupSets.length === 0) return null;
-
-  const barWeight = rack.bar;
-
+function Change({ label, plates, units }: { label: string; plates: PlateInfo[]; units: Units }) {
+  if (!plates.length) return null;
   return (
-    <View style={styles.container}>
-      <Text style={styles.sectionLabel}>WARM UP</Text>
-
-      <View style={styles.list}>
-        {warmupSets.map((set, index) => {
-          const plateText =
-            set.weight > barWeight
-              ? formatPlatesPerSide(calculate(set.weight).plates)
-              : "";
-          return (
-            <View key={index} style={styles.row}>
-              <Text style={styles.label}>{set.label}</Text>
-              <View>
-                <View style={styles.details}>
-                  <Text style={styles.weight}>{set.weight}</Text>
-                  <Text style={styles.unit}>{units}</Text>
-                  <Text style={styles.separator}> x </Text>
-                  <Text style={styles.reps}>{set.reps}</Text>
-                </View>
-                {plateText ? (
-                  <Text style={styles.plateText}>{plateText} per side</Text>
-                ) : null}
-              </View>
-            </View>
-          );
-        })}
-      </View>
-
-      <TouchableOpacity
-        onPress={onDismiss}
-        style={styles.skipButton}
-        activeOpacity={0.7}
-        accessibilityLabel="Close warmup sets"
-        accessibilityRole="button"
-      >
-        <Text style={styles.skipText}>Back to exercise</Text>
-      </TouchableOpacity>
+    <View style={styles.change}>
+      <Text style={[ui.caption, styles.verb, label === "ADD" && styles.orange]}>{label}</Text>
+      <Text style={[styles.amount, label === "ADD" && styles.orange]}>
+        {formatPlatesPerSide(plates)} {units}
+      </Text>
     </View>
   );
 }
 
+export function WarmupSuggestion({ plan, name, units, checked, onChange, onDismiss }: Props) {
+  const [stale, setStale] = useState(false);
+  const lastPress = useRef(0);
+  const active = plan.steps[checked];
+  const { remove, keep, add } = active.changes;
+  const ready = checked === plan.total;
+  function change(delta: 1 | -1) {
+    const now = Date.now();
+    if (delta > 0 && now - lastPress.current < 350) return;
+    lastPress.current = delta > 0 ? now : 0;
+    if (!onChange(delta)) setStale(true);
+  }
+  return (
+    <GymSheet label="Warmup sets" title={name} onClose={onDismiss}
+      footer={
+        <View style={ui.row}>
+          {checked > 0 && !stale && (
+            <Pressable style={ui.secondary} accessibilityRole="button" accessibilityLabel="Undo last warm-up"
+              onPress={() => change(-1)}>
+              <Text style={ui.link}>UNDO</Text>
+            </Pressable>
+          )}
+          <Pressable accessibilityRole="button" style={[ui.primary, styles.expand]}
+            onPress={ready || stale ? onDismiss : () => change(1)}
+            accessibilityLabel={ready || stale ? "Back to exercise" : `Complete warm-up ${checked + 1}`}>
+            <Text style={ui.action}>{ready || stale ? "BACK TO EXERCISE" : `CHECK OFF ${checked + 1} / ${plan.total}`}</Text>
+          </Pressable>
+        </View>
+      }>
+      <View accessibilityLiveRegion="polite" style={styles.focus}>
+        <Text style={[ui.caption, styles.orange]}>
+          {ready ? "FIRST WORK SET" : `WARM-UP ${checked + 1} OF ${plan.total}`}
+        </Text>
+        <Text style={styles.load} adjustsFontSizeToFit numberOfLines={1}>
+          {active.weight} {units} × {active.reps}
+        </Text>
+        {!active.available ? (
+          <Text style={ui.error}>Your rack can’t make this load. Return to the lift to choose a nearby weight.</Text>
+        ) : checked === 0 ? (
+          <Text style={ui.body}>Start with the empty {active.weight} {units} bar.</Text>
+        ) : (
+          <>
+            <Text style={ui.caption}>ON EACH SIDE</Text>
+            <Change label="REMOVE" plates={remove} units={units} />
+            <Change label="KEEP" plates={keep} units={units} />
+            <Change label="ADD" plates={add} units={units} />
+          </>
+        )}
+      </View>
+      {stale && <Text style={ui.error}>The session changed. Reopen Warm Up to see the current step.</Text>}
+      <View>
+        {plan.steps.map((step, i) => (
+          <View key={i} style={[styles.row, i === checked && styles.active]}>
+            <Text style={[ui.caption, styles.number, i < checked && styles.done]}>
+              {i < checked ? "✓" : i === plan.total ? "W" : `0${i + 1}`}
+            </Text>
+            <Text style={[styles.expand, ui.detail, i === checked && styles.orange]}>
+              {step.label}
+            </Text>
+            <Text style={[styles.numbers, i < checked && styles.done]}>{step.weight} {units} × {step.reps}</Text>
+          </View>
+        ))}
+      </View>
+      <Text style={ui.detail}>
+        {ready ? "Warm-ups complete. Log the first work set on the exercise screen."
+          : "Warm-ups stay separate from your work sets, volume and records. Close anytime to return to your lift."}
+      </Text>
+    </GymSheet>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: {
-    backgroundColor: colors.surface,
-    borderRadius: 0,
-    padding: spacing.md,
-    marginHorizontal: spacing.xl,
-    marginBottom: spacing.md,
-  },
-  sectionLabel: {
-    color: colors.textSecondary,
-    fontFamily: fonts.mono,
-    fontSize: 10,
-    letterSpacing: 1.6,
-    textTransform: "uppercase",
-    marginBottom: spacing.sm,
-  },
-  list: {
-    gap: 1,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: colors.surfaceElevated,
-    borderRadius: 0,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  label: {
-    color: colors.textSecondary,
-    fontFamily: fonts.mono,
-    fontSize: 11,
-    letterSpacing: 0.8,
-  },
-  details: {
-    flexDirection: "row",
-    alignItems: "baseline",
-  },
-  weight: {
-    color: colors.text,
-    fontFamily: fonts.display,
-    fontSize: 22,
-  },
-  unit: {
-    color: colors.textSecondary,
-    fontFamily: fonts.display,
-    fontSize: 14,
-    marginLeft: 2,
-  },
-  separator: {
-    color: colors.textSecondary,
-    ...typography.body,
-    marginHorizontal: 2,
-  },
-  reps: {
-    color: colors.textSecondary,
-    fontFamily: fonts.display,
-    fontSize: 22,
-  },
-  plateText: {
-    fontFamily: fonts.mono,
-    fontSize: 9,
-    color: colors.textSecondary,
-    letterSpacing: 0.8,
-    textAlign: "right" as const,
-    marginTop: 2,
-  },
-  skipButton: {
-    alignSelf: "center",
-    marginTop: spacing.sm,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    minHeight: 44,
-  },
-  skipText: {
-    color: colors.textSecondary,
-    fontFamily: fonts.mono,
-    fontSize: 11,
-    letterSpacing: 1,
-    textTransform: "uppercase",
-  },
+  focus: { padding: 14, backgroundColor: colors.surfaceElevated, gap: 4, borderLeftWidth: 3,
+    borderLeftColor: colors.accent },
+  load: { fontFamily: fonts.display, fontSize: 40, lineHeight: 53, color: colors.text, marginBottom: 5 },
+  change: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 25 },
+  verb: { width: 70 },
+  amount: { fontFamily: fonts.monoBold, color: colors.text, fontSize: 15, flex: 1 },
+  expand: { flex: 1 },
+  row: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8,
+    borderBottomColor: colors.hairline, borderBottomWidth: 1 },
+  active: { backgroundColor: colors.accentGlow },
+  number: { width: 24 },
+  numbers: { color: colors.text, fontFamily: fonts.monoBold, fontSize: 13 },
+  done: { color: colors.green },
+  orange: { color: colors.accentHot },
 });

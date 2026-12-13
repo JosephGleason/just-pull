@@ -19,6 +19,7 @@ import { getSetTargets } from "../../src/workoutProgress";
 import { getProgramDay, getSetsForWeek } from "../../src/program";
 import { weeklyReport } from "../../src/weeklyReport";
 import { earlierCount, scheduledKey } from "../../src/swaps";
+import { pairedLift, pairLabel } from "../../src/setEntry";
 import { liftTarget } from "../../src/targets";
 import { useToday, useWorkoutHistory } from "../../src/hooks/useWorkoutHistory";
 import { computeLayoffReturn } from "../../src/layoffReturn";
@@ -179,11 +180,14 @@ export default function TodayScreen() {
             : undefined;
           const lift = active ?? exercise;
           const swap = active?.replaces ? active : undefined;
+          const paired = !!swap && pairedLift(swap);
+          const swappedWeight = swap ? display(swap.sets[swap.sets.length - 1]?.weight ?? swap.startingWeight ?? 0) : 0;
+          const pairInfo = paired ? `${pairLabel(swappedWeight, units)}. ` : "";
           const suggestion = swap ? {
             ...target,
-            weight: display(swap.sets[swap.sets.length - 1]?.weight ?? swap.startingWeight ?? 0),
+            weight: swappedWeight,
             cue: `Today for ${exercise.name}`,
-            reason: `${earlierCount(swap) + swap.sets.length} of ${target.sets} sets logged. Resume to switch back. ${exercise.name} returns automatically next time.`,
+            reason: `${pairInfo}${earlierCount(swap) + swap.sets.length} of ${target.sets} sets logged. Resume to switch back. ${exercise.name} returns automatically next time.`,
           } : target;
           return (
             <ExerciseCard
@@ -198,6 +202,7 @@ export default function TodayScreen() {
               isResting={suggestion.sets === 0}
               units={units}
               isChinups={isChinupsKey(lift.key)}
+              paired={paired}
               index={idx}
             />
           );

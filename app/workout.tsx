@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Alert,
   Platform,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -24,11 +25,14 @@ import {
   nextUnfinished,
 } from "../src/workoutProgress";
 import { earlierCount, type SwapChoice } from "../src/swaps";
-import { usePlates } from "../src/hooks/useGym";
+import { useGym, usePlates } from "../src/hooks/useGym";
+import { liftRest } from "../src/liftRest";
+import { LiftRest } from "../src/components/LiftRest";
 import { formatPlatesPerSide } from "../src/utils/plates";
 import { useToday, useWorkoutHistory } from "../src/hooks/useWorkoutHistory";
 import { elapsedClock, elapsedSeconds, toDate } from "../src/utils/date";
 import { computeLayoffReturn } from "../src/layoffReturn";
+import { setLabel } from "../src/setEntry";
 import { SetEditor } from "../src/components/SetEditor";
 import { SetLogger } from "../src/components/SetLogger";
 import { RestTimer } from "../src/components/RestTimer";
@@ -46,12 +50,14 @@ import {
 } from "../src/types";
 import { volume } from "../src/measures";
 import { useMeasures } from "../src/hooks/useMeasures";
-import { generateWarmupSets } from "../src/hooks/useWarmup";
+import { countWarmups, planWarmups } from "../src/warmups";
 import { colors, typography, spacing, fonts } from "../src/theme";
 
 export default function WorkoutScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
+  const narrowStatus = width / fontScale < 310;
   const sessionRow = useSelector(current_session$) as CurrentSessionRow | null;
   const currentSession: CurrentSessionData | null = sessionRow?.data ?? null;
   const cycleState = useTrainingCycle();
@@ -64,7 +70,7 @@ export default function WorkoutScreen() {
     [history, today]
   );
   const isLoading = !profile;
-  const { startWorkout, rememberPosition, swapExercise, logSet, editLiveSet, undoLastSet, failPr, finishWorkout, discardWorkout } = useWorkout();
+  const { startWorkout, rememberPosition, markWarmup, swapExercise, logSet, editLiveSet, undoLastSet, failPr, finishWorkout, discardWorkout } = useWorkout();
   const hasStartedRef = useRef(false);
   const localReady = useSelector(() => syncState(current_session$).isPersistLoaded.get());
   const remoteReady = useSelector(() => syncState(current_session$).isLoaded.get());
@@ -156,6 +162,7 @@ export default function WorkoutScreen() {
   );
 
   const isChinups = currentExercise?.key.startsWith("chinups") ?? false;
+  const { gym } = useGym();
   const { rack, calculate, ready: rackReady } = usePlates(units);
   const isBarbell = !isChinups && !currentExercise?.replaces && currentExercise?.type !== "black";
   const last = currentExercise?.sets[currentSetIndex - 1];
@@ -173,8 +180,11 @@ export default function WorkoutScreen() {
       key: currentExercise.key, setIndex: currentSetIndex, ...latest.draft, ...change,
     } });
   }
-  const warmupSets =
-    currentSetIndex === 0 && isBarbell && rackReady ? generateWarmupSets(load, rack.bar, calculate) : [];
+  const warmup = useMemo(() =>
+    currentSetIndex === 0 && isBarbell && rackReady
+      ? planWarmups(load, reps, units, rack.bar, calculate) : null,
+  [currentSetIndex, isBarbell, rackReady, load, reps, units, rack.bar, calculate]);
+  const checked = warmup ? countWarmups(warmup, currentSession?.warmups?.[currentExercise.key]) : 0;
   const plan = isBarbell && rackReady ? calculate(load) : null;
   const plates = plan?.available ? formatPlatesPerSide(plan.plates) : "";
   const nextIndex = nextUnfinished(exercises, targets, currentExerciseIndex, skipped);
@@ -229,8 +239,7 @@ export default function WorkoutScreen() {
     if (now - lastTapAt.current < 500) return;
     const weight = store(set.weight, target, last?.weight);
     const goal = isPrAttempt ? weights[currentExercise.key]?.pr ?? undefined : undefined;
-    const seconds = currentExercise.type === "black"
-      ? (profile?.rest_timer_accessory ?? 90) : (profile?.rest_timer_compound ?? 180);
+    const { seconds } = liftRest(gym, currentExercise, profile);
     const next = positionAfterSet(position, currentSetIndex + 1 >= totalSets, nextIndex, seconds, now);
     if (!logSet(currentExerciseIndex, { ...set, weight }, currentSetIndex, currentExercise.key, goal, next)) return;
     lastTapAt.current = now;
@@ -239,7 +248,7 @@ export default function WorkoutScreen() {
     if (isPrAttempt && set.is_pr && missed) failPr(currentExercise.key);
 
     setUndo({
-      message: `${currentExercise.name} · ${set.weight} ${units} × ${set.reps}${set.failed ? " · Failed" : ""}`,
+      message: `${currentExercise.name} · ${setLabel(currentExercise, set.weight, units, set.reps)}${set.failed ? " · Failed" : ""}`,
       run: () => {
         if (undoLastSet()) lastTapAt.current = 0;
       },
@@ -335,9 +344,12 @@ export default function WorkoutScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <View style={styles.statusStrip}>
-        <Text style={styles.statusLabel}>● SESSION · LIVE</Text>
-        <View style={styles.statusRight}>
-          {elapsedTime ? <Text style={styles.elapsedTime}>{elapsedTime}</Text> : null}
+        <View style={styles.live}>
+          <Text style={styles.statusLabel} accessibilityLabel="Live workout">{narrowStatus ? "●" : "● LIVE"}</Text>
+          {elapsedTime ? <Text style={styles.elapsedTime} numberOfLines={1} adjustsFontSizeToFit>{elapsedTime}</Text> : null}
+        </View>
+        <LiftRest key={currentExercise.key} lift={currentExercise} upcoming={!finishedLift && (timer.isRunning || timer.isComplete)} />
+        <View>
           <TouchableOpacity
             onPress={confirmDiscard}
             accessibilityLabel="Discard workout"
@@ -370,7 +382,7 @@ export default function WorkoutScreen() {
           prescription={
             finishedLift
               ? "All sets logged"
-              : `Set ${currentSetIndex + 1}/${totalSets} · ${isChinups ? "+" : ""}${load} ${units} × ${reps}${currentExercise.type === "black" ? "+" : ""}`
+              : `Set ${currentSetIndex + 1}/${totalSets} · ${setLabel(currentExercise, load, units, reps)}${currentExercise.type === "black" ? "+" : ""}`
           }
           plates={!finishedLift && plates ? `${plates} ${units} per side` : null}
         />
@@ -390,7 +402,10 @@ export default function WorkoutScreen() {
         isBarbell={isBarbell}
         isPrAttempt={isPrAttempt}
         previous={previous}
-        warmupSets={warmupSets}
+        warmup={warmup}
+        checked={checked}
+        onWarmup={delta => !!warmup && markWarmup(currentSession.started_at, currentExerciseIndex,
+          currentExercise.key, warmup, checked, delta)}
         units={units}
         isChinups={isChinups}
         onComplete={handleCompleteSet}
@@ -427,6 +442,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: spacing.md,
+    gap: 6,
     minHeight: 44,
   },
   statusLabel: {
@@ -436,17 +452,13 @@ const styles = StyleSheet.create({
     letterSpacing: 1.6,
   },
   elapsedTime: {
-    color: colors.textSecondary,
+    flexShrink: 1,
+    color: "#B9B4AA",
     fontFamily: fonts.mono,
-    fontSize: 10,
-    letterSpacing: 1.6,
+    fontSize: 11,
     textAlign: "right",
   },
-  statusRight: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-  },
+  live: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
   discardActive: {
     minHeight: 44,
     justifyContent: "center",
@@ -477,6 +489,7 @@ const styles = StyleSheet.create({
   undoButton: {
     paddingVertical: spacing.xs,
     paddingHorizontal: spacing.md,
+    gap: 6,
     minHeight: 44,
     justifyContent: "center",
   },

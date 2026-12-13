@@ -176,3 +176,31 @@ test("cancelled work, unrelated keys and invalid pending keys cannot cause a wri
   await expect(syncGym(account, "uid", local, ["role"], new AbortController().signal)).rejects.toThrow();
   expect(account.write).not.toHaveBeenCalled();
 });
+
+test("rest changes merge per movement, including zero, reset, fresh phone and older account data", async () => {
+  const { records, account } = cloud();
+  records.set("lifter", { jp_g1_n_bench: "Hook 4", jp_g1_r_curls: 45, unrelated: "safe" });
+  const app = await phone(account);
+  await app.saveRest("bench_4", 125);
+  await app.saveRest("swap_db_bench_4", 0);
+  await app.sync();
+  expect(records.get("lifter")).toMatchObject({ jp_g1_r_bench: 125, jp_g1_r_swap_db_bench: 0,
+    jp_g1_r_curls: 45, jp_g1_n_bench: "Hook 4", unrelated: "safe" });
+  await AsyncStorage.clear();
+  const fresh = await phone(account);
+  await fresh.sync();
+  expect(fresh.getSnapshot().gym.rests).toEqual({ bench: 125, swap_db_bench: 0, curls: 45 });
+  await fresh.saveRest("bench_8");
+  account.read.mockRejectedValueOnce(new Error("offline"));
+  await fresh.sync();
+  const reopened = await phone(account);
+  expect(reopened.getSnapshot().gym.rests).toEqual({ swap_db_bench: 0, curls: 45 });
+  await reopened.sync();
+  expect(records.get("lifter")).not.toHaveProperty("jp_g1_r_bench");
+  records.get("lifter")!.jp_g1_r_curls = -5;
+  await reopened.sync();
+  expect(reopened.getSnapshot().backup).toBe("unconfirmed");
+  expect(reopened.getSnapshot().gym.rests?.curls).toBe(45);
+  await reopened.clear();
+  expect(records.get("lifter")).toEqual({ unrelated: "safe" });
+});

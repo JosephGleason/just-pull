@@ -22,6 +22,8 @@ import { useGym } from "../../src/hooks/useGym";
 import { signOut, auth$ } from "../../src/lib/auth";
 import { supabase } from "../../src/lib/supabase";
 import { ALL_EXERCISE_KEYS } from "../../src/program";
+import { GuideLibrary } from "../../src/components/ExerciseGuide";
+import { guideKeys } from "../../src/guides/catalog";
 import { GymBackupStatus } from "../../src/components/GymBackupStatus";
 import { useMeasures } from "../../src/hooks/useMeasures";
 import { calculateNutrition } from "../../src/hooks/useNutrition";
@@ -337,6 +339,7 @@ function BodyLogModal({
 // --- main screen -------------------------------------------------------------
 
 export default function SettingsScreen() {
+  const [showGuides, setShowGuides] = useState(false);
   const { gym, status: gymStatus, store: gymStore } = useGym();
   const { units, base, display, store, height } = useMeasures();
   const insets = useSafeAreaInsets();
@@ -753,6 +756,8 @@ export default function SettingsScreen() {
           />
           {showRack && <RackEditor units={units} onClose={() => setShowRack(false)} />}
           <GymBackupStatus />
+          <SettingsRow label="EXERCISE GUIDES" value={`${guideKeys.length} LIFTS ›`} onPress={() => setShowGuides(true)} />
+          {showGuides && <GuideLibrary onClose={() => setShowGuides(false)} />}
           <SettingsRow
             label="CURRENT CYCLE"
             value={`${safeCycleState.cycle_number} · WK ${safeCycleState.week_number}/${totalWeeks}`}

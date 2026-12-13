@@ -1,4 +1,4 @@
-import { defaultGym, validGym, validMovement, type GymPreferences } from "./gymData";
+import { defaultGym, validGym, validMovement, validRest, type GymPreferences } from "./gymData";
 import { defaultRack, isRack, type Rack } from "./utils/plates";
 import type { Units } from "./types";
 
@@ -8,6 +8,7 @@ type Properties = Record<string, unknown>;
 // movements (or two racks) don't replace each other. A null removes a key.
 const prefix = "jp_g1_";
 const notePrefix = prefix + "n_";
+const restPrefix = prefix + "r_";
 const rackKey = (unit: Units) => prefix + unit;
 const unitsKey = prefix + "units";
 
@@ -18,6 +19,7 @@ export interface GymAccount {
 
 export function gymKey(key: string) {
   return key === unitsKey || key === rackKey("lb") || key === rackKey("kg") ||
+    (key.startsWith(restPrefix) && validMovement(key.slice(restPrefix.length))) ||
     (key.startsWith(notePrefix) && validMovement(key.slice(notePrefix.length)));
 }
 
@@ -45,6 +47,7 @@ export function gymFields(gym: GymPreferences) {
     if (!same(rack, packRack(defaultRack(unit)))) values[rackKey(unit)] = rack;
   }
   for (const [key, text] of Object.entries(gym.notes)) values[notePrefix + key] = text;
+  for (const [key, seconds] of Object.entries(gym.rests ?? {})) values[restPrefix + key] = seconds;
   return values;
 }
 
@@ -60,6 +63,9 @@ function readGym(fields: Properties) {
     if (key === unitsKey) {
       if (value !== "kg" && value !== "lb") throw new Error("Invalid units");
       gym.units = value;
+    } else if (key.startsWith(restPrefix)) {
+      if (!validRest(value)) throw new Error("Invalid rest timer");
+      (gym.rests ??= {})[key.slice(restPrefix.length)] = value;
     } else if (key.startsWith(notePrefix)) {
       if (typeof value !== "string") throw new Error("Invalid note");
       gym.notes[key.slice(notePrefix.length)] = value;

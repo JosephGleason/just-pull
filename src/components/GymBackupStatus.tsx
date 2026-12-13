@@ -15,11 +15,13 @@ export function GymBackupStatus() {
   const label = unavailable ? "RETRY" : checking ? "CHECKING" : verified ? "BACKED UP"
     : empty ? "NO CHANGES" : capacity ? "STORAGE FULL" : warning ? "UNCONFIRMED" : "WAITING";
   const count = Object.keys(gym.notes).length;
+  const rests = Object.keys(gym.rests ?? {}).length;
+  const timers = rests ? `, ${rests} custom rest ${rests === 1 ? "timer" : "timers"}` : "";
   const checked = checkedAt && new Date(checkedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const detail = unavailable ? "Couldn’t open your gym settings on this phone. Your saved copy is untouched."
-    : checking ? "Comparing your notes, units, bars and plates with your account."
-    : verified ? `${count} setup ${count === 1 ? "note" : "notes"}, your unit choice and both plate racks match your account. Checked at ${checked}.`
-    : empty ? "No custom settings to back up yet. Pin a note or change a rack to get started."
+    : checking ? "Comparing your notes, timers, units, bars and plates with your account."
+    : verified ? `${count} setup ${count === 1 ? "note" : "notes"}${timers}, your unit choice and both plate racks match your account. Checked at ${checked}.`
+    : empty ? "No custom settings to back up yet. Set a rest time, pin a note or change a rack to get started."
     : capacity ? "The account copy is full. New changes are on this phone only. Export your data before changing phones, or shorten notes and check again."
     : warning ? "Couldn’t verify the account copy. Your settings are on this phone. We’ll retry automatically when you’re online."
     : "Saved on this phone. Waiting to check the account copy.";

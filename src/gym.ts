@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { defaultGym, validGym, withNote, type GymPreferences } from "./gymData";
+import { defaultGym, validGym, withNote, withRest, type GymPreferences } from "./gymData";
 import {
   changedFields, clearGymBackup, gymFields, gymKey, GymCapacityError, syncGym, type GymAccount,
 } from "./gymBackup";
@@ -49,8 +49,8 @@ export function createGymStore(uid: string | null, account?: GymAccount) {
         const value = await AsyncStorage.getItem(key);
         const saved = value === null ? defaultGym() : JSON.parse(value);
         if (!validGym(saved)) throw new Error("Invalid gym settings");
-        const { notes, racks, units } = saved;
-        const gym: GymPreferences = { notes, racks, ...(units ? { units } : {}) };
+        const { notes, racks, units, rests } = saved;
+        const gym: GymPreferences = { notes, racks, ...(units ? { units } : {}), ...(rests ? { rests } : {}) };
         // Previous releases stored only custom racks and notes locally. Seed
         // the first backup with those fields, never the default inventory.
         const changes = saved.pending ?? Object.keys(gymFields(gym));
@@ -146,6 +146,7 @@ export function createGymStore(uid: string | null, account?: GymAccount) {
     load, sync, cancel, clear,
     saveUnits: (units: Units) => save(gym => ({ ...gym, units })),
     saveNote: (key: string, text: string) => save(gym => withNote(gym, key, text)),
+    saveRest: (key: string, seconds?: number) => save(gym => withRest(gym, key, seconds)),
     saveRack: (units: Units, rack: Rack) =>
       save(gym => ({ ...gym, racks: { ...gym.racks, [units]: rack } })),
   };

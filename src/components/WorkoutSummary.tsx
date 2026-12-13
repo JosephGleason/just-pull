@@ -1,3 +1,4 @@
+import { pairedLift } from "../setEntry";
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from "react-native";
 import { ExerciseLog, Units } from "../types";
@@ -126,7 +127,7 @@ export function WorkoutSummary({
                 accessibilityLabel={ex.sets.length ? `Edit ${ex.name} sets` : undefined}
                 onPress={() => onEdit(i)}>
                 <Text style={styles.setLogName}>{ex.name}</Text>
-                {!!ex.replaces && <Text style={styles.substitute}>SWAP FOR {scheduledName(ex).toUpperCase()}</Text>}
+                {!!ex.replaces && <Text style={styles.substitute}>SWAP FOR {scheduledName(ex).toUpperCase()}{pairedLift(ex) ? " · TOTAL WEIGHT" : ""}</Text>}
                 <Text style={styles.setLogDetail}>{formatSets(ex) || "No sets logged"}</Text>
                 {!!ex.sets.length && <Text style={styles.editLink}>EDIT SETS ›</Text>}
               </TouchableOpacity>

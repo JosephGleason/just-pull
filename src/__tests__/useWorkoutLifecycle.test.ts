@@ -1,5 +1,7 @@
 import React from "react";
 import { act, create } from "react-test-renderer";
+import { planWarmups } from "../warmups";
+import { createPlateCalculator, defaultRack } from "../utils/plates";
 import type { useWorkout as useWorkoutType } from "../hooks/useWorkout";
 import { ExerciseWeightInput, SetLog } from "../types";
 
@@ -486,4 +488,27 @@ test("a resumed workout keeps its real start through upload and a History correc
   expect(editSavedSet(row().id, { key: "deadlift_4", index: 0, original: goodSet, weight: 210, reps: 4, failed: false })).toBe(true);
   expect(row().exercises[0].sets[0].weight).toBe(210);
   expect(workoutSeconds(row())).toBe(2689);
+});
+
+test("warm-up checks survive reopening, reject stale taps and never become working sets", () => {
+  seed();
+  const first = renderWorkout().current;
+  first.startWorkout();
+  const plan = planWarmups(235, 4, "lb", 45, createPlateCalculator(defaultRack("lb"), "lb"))!;
+  const start = current_session$.get().data.started_at;
+  expect(first.markWarmup(start, 0, "deadlift_4", plan, 0, 1)).toBe(true);
+  expect(first.markWarmup(start, 0, "deadlift_4", plan, 0, 1)).toBe(false);
+  const resumed = renderWorkout().current;
+  expect(resumed.markWarmup(start, 0, "deadlift_4", plan, 1, 1)).toBe(true);
+  expect(resumed.markWarmup(start, 0, "deadlift_4", plan, 2, -1)).toBe(true);
+  expect(current_session$.get().data.exercises[0].sets).toHaveLength(0);
+  expect(current_session$.get().data.warmups.deadlift_4.count).toBe(1);
+  expect(resumed.markWarmup(start, 0, "squat_4", plan, 1, 1)).toBe(false);
+  expect(resumed.markWarmup("2020-01-01", 0, "deadlift_4", plan, 1, 1)).toBe(false);
+  resumed.logSet(0, goodSet);
+  expect(resumed.markWarmup(start, 0, "deadlift_4", plan, 1, 1)).toBe(false);
+  resumed.finishWorkout();
+  const saved = workouts$.get()["test-uuid"];
+  expect(saved.exercises[0].sets).toHaveLength(1);
+  expect(saved.warmups).toBeUndefined();
 });

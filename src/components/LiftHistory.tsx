@@ -1,14 +1,15 @@
 import React, { useState } from "react";
 import { View, Text, Modal, TouchableOpacity, ScrollView, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { ExerciseLog } from "../types";
+import { pairedLift, setLabel } from "../setEntry";
+import type { ExerciseLog, Units } from "../types";
 import type { PreviousLift } from "../workoutProgress";
 import { colors, fonts } from "../theme";
 
 interface Props {
   exercise: ExerciseLog;
   previous: PreviousLift[];
-  units: string;
+  units: Units;
   short: boolean;
 }
 
@@ -27,7 +28,7 @@ export function LiftHistory({ exercise, previous, units, short }: Props) {
   const index = exercise.sets.length;
   const latest = previous[0];
   const last = latest?.sets[index];
-  const added = exercise.key.startsWith("chinups") ? "+" : "";
+  const pairs = pairedLift(exercise);
   if (!latest && index === 0) return null;
   const sessions = index > 0 ? [{ date: "", sets: exercise.sets }, ...previous] : previous;
   return (
@@ -42,8 +43,7 @@ export function LiftHistory({ exercise, previous, units, short }: Props) {
           <Text style={styles.last} numberOfLines={1} adjustsFontSizeToFit>
             {last ? (
               <>
-                LAST · {added}
-                {last.weight} {units} × {last.reps}
+                LAST · {setLabel(exercise, last.weight, units, last.reps)}
                 {last.failed && <Text style={styles.failed}> · FAILED</Text>}
               </>
             ) : latest ? (
@@ -66,7 +66,7 @@ export function LiftHistory({ exercise, previous, units, short }: Props) {
             <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
               <View style={styles.header}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.eyebrow}>SET HISTORY · {exercise.reps} REPS</Text>
+                  <Text style={styles.eyebrow}>SET HISTORY · {exercise.reps} REPS{pairs ? " · PER HAND" : ""}</Text>
                   <Text style={styles.heading}>{exercise.name.toUpperCase()}</Text>
                 </View>
                 <TouchableOpacity
@@ -92,8 +92,7 @@ export function LiftHistory({ exercise, previous, units, short }: Props) {
                         >
                           <Text style={styles.eyebrow}>SET {j + 1}</Text>
                           <Text style={[styles.value, set.failed && styles.failed]}>
-                            {added}
-                            {set.weight} {units} × {set.reps}
+                            {setLabel(exercise, set.weight, units, set.reps)}
                           </Text>
                           {set.failed && (
                             <Text style={[styles.eyebrow, styles.failed]}>FAILED</Text>

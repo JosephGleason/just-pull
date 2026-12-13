@@ -2,6 +2,9 @@ import React, { useState } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { ExerciseType } from "../types";
 import type { LiftTarget } from "../targets";
+import { eachWeight } from "../setEntry";
+import { GuideButton } from "./ExerciseGuide";
+import { LiftRest } from "./LiftRest";
 import { PinnedNote, SetupNote } from "./SetupNote";
 import { colors, fonts } from "../theme";
 
@@ -15,6 +18,7 @@ interface ExerciseCardProps {
   isResting: boolean;
   units: string;
   isChinups: boolean;
+  paired?: boolean;
   index?: number;
   isActive?: boolean;
   isDone?: boolean;
@@ -31,6 +35,7 @@ export function ExerciseCard({
   isResting,
   units,
   isChinups,
+  paired = false,
   index = 0,
   isActive = false,
   isDone = false,
@@ -42,10 +47,10 @@ export function ExerciseCard({
   const scheme = isAmrap
     ? `${sets}×${reps}+AMRAP`
     : `${sets}×${reps}`;
-  const weightLabel = suggestion?.weight === null ? "—" : isChinups ? `+${weight}` : `${weight}`;
+  const weightLabel = suggestion?.weight === null ? "—" : isChinups ? `+${weight}` : String(paired ? eachWeight(weight) : weight);
   // `units` can be momentarily undefined during the post-login profile
   // hydration race; default it so a transient render doesn't crash the card.
-  const unitLabel = (units ?? "lb").toUpperCase();
+  const unitLabel = (units ?? "lb").toUpperCase() + (paired ? " EACH" : "");
 
   if (isResting) {
     return (
@@ -106,14 +111,18 @@ export function ExerciseCard({
     <View>
       <Pressable onPress={() => setExpanded(!expanded)}
         accessibilityRole="button" accessibilityState={{ expanded }}
-        accessibilityHint="Shows the target reason and setup note controls">
+        accessibilityHint="Shows the target, exercise guide, setup note and rest timer">
         {row}
       </Pressable>
       <PinnedNote lift={{ key: liftKey, name }} />
       {expanded && (
         <View style={styles.explanation}>
           <Text style={styles.reason}>{suggestion.reason}</Text>
-          <SetupNote inline lift={{ key: liftKey, name }} />
+          <GuideButton inline liftKey={liftKey} name={name} />
+          <View style={styles.actions}>
+            <SetupNote inline lift={{ key: liftKey, name }} />
+            <LiftRest lift={{ key: liftKey, name, type }} />
+          </View>
         </View>
       )}
     </View>
@@ -122,6 +131,7 @@ export function ExerciseCard({
 
 const styles = StyleSheet.create({
   cue: { color: colors.accentHot, fontFamily: fonts.medium, fontSize: 13, marginTop: 2 },
+  actions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center" },
   explanation: { paddingHorizontal: 18, paddingVertical: 12, backgroundColor: colors.surfaceElevated },
   reason: { color: colors.text, fontFamily: fonts.regular, fontSize: 15, lineHeight: 21 },
   row: {

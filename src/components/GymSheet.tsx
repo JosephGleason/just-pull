@@ -1,6 +1,6 @@
 import React from "react";
 import {
-  KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View,
+  Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, fonts } from "../theme";
@@ -12,16 +12,30 @@ interface SheetProps {
   onClose: () => void;
   children: React.ReactNode;
   busy?: boolean;
+  onShow?: () => void;
+  onBack?: () => void;
+  scrollPosition?: React.RefObject<number>;
   footer?: React.ReactNode;
 }
 
-export function GymSheet({ label, title, onClose, children, busy, footer }: SheetProps) {
+export function GymSheet({ label, title, onClose, children, busy, footer, onShow, onBack, scrollPosition }: SheetProps) {
   const insets = useSafeAreaInsets();
+  // In an Android dialog, the keyboard-hide event can still report part
+  // of the system bars as keyboard space. Drop that padding on dismissal.
+  const [keyboardOpen, setKeyboardOpen] = React.useState(() => Platform.OS === "android" && Keyboard.isVisible());
+  React.useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const show = Keyboard.addListener("keyboardDidShow", () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboardOpen(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  const scroll = React.useRef<ScrollView>(null);
+  const restore = React.useRef(scrollPosition?.current);
   return (
-    <Modal transparent animationType="fade" onRequestClose={busy ? () => {} : onClose}>
+    <Modal transparent animationType="fade" onShow={onShow} onRequestClose={busy ? () => {} : onBack ?? onClose}>
       <KeyboardAvoidingView
         style={[ui.scrim, { paddingTop: insets.top + 12 }]}
-        behavior={Platform.OS === "web" ? undefined : "padding"}
+        behavior={Platform.OS === "ios" || keyboardOpen ? "padding" : undefined}
       >
         <Pressable style={StyleSheet.absoluteFill} disabled={busy} accessible={false} onPress={onClose} />
         <View style={[ui.sheet, { paddingBottom: insets.bottom + 8 }]}>
@@ -35,7 +49,13 @@ export function GymSheet({ label, title, onClose, children, busy, footer }: Shee
               <Text style={ui.link}>CLOSE</Text>
             </Pressable>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={ui.content}
+          <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={ui.content}
+            onScroll={scrollPosition && (event => { scrollPosition.current = event.nativeEvent.contentOffset.y; })}
+            scrollEventThrottle={32}
+            onContentSizeChange={scrollPosition && (() => {
+              if (restore.current) scroll.current?.scrollTo({ y: restore.current, animated: false });
+              restore.current = undefined;
+            })}
             bounces={false} automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}>
             {children}
           </ScrollView>
@@ -79,7 +99,7 @@ export const ui = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
   primary: { minHeight: 54, alignItems: "center", justifyContent: "center", paddingHorizontal: 12,
     backgroundColor: colors.accent },
-  action: { color: colors.textInverse, fontFamily: fonts.monoBold, fontSize: 14, letterSpacing: 0.5 },
+  action: { textAlign: "center", color: colors.textInverse, fontFamily: fonts.monoBold, fontSize: 14, letterSpacing: 0.5 },
   secondary: { minHeight: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 10,
     borderWidth: 1, borderColor: colors.hairlineStrong },
   disabled: { opacity: 0.4 },

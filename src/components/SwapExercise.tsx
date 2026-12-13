@@ -5,7 +5,10 @@ import { alternatives, earlierCount, scheduledKey, scheduledName, type SwapChoic
 import { colors, fonts } from "../theme";
 import type { SessionExercise, Units } from "../types";
 import { lastPerformances } from "../workoutProgress";
-import { MAX_LOAD, readWeight } from "../utils/plates";
+import { eachWeight } from "../setEntry";
+import { GuideSheet } from "./ExerciseGuide";
+import { guideKey } from "../guides/catalog";
+import { PairMode, useLoadInput } from "./SetEntry";
 import { GymSheet, ui } from "./GymSheet";
 
 interface SwapProps {
@@ -31,44 +34,54 @@ export function SwapExercise(props: SwapProps) {
 function SwapSheet({ exercise, totalSets, units, onSwap, onClose }: SwapProps & { onClose: () => void }) {
   const history = useDisplayHistory();
   const [option, setOption] = useState<Variation | null>(null);
-  const [input, setInput] = useState<string>();
+  const load = useLoadInput();
+  const [preview, setPreview] = useState(false);
+  const id = option ? guideKey(option.key) : undefined;
   const [stale, setStale] = useState(false);
   const scheduled = scheduledName(exercise);
   const remaining = totalSets - exercise.sets.length;
   const logged = earlierCount(exercise) + exercise.sets.length;
   const prior = option && lastPerformances(history, option.key)[0]?.sets.find(s => !s.failed && s.reps > 0);
-  const load = input ?? (prior ? String(prior.weight) : "");
-  const weight = readWeight(load);
+  const weight = load.total;
 
   function choose(choice: SwapChoice) {
     if (onSwap(choice)) onClose();
     else setStale(true);
   }
 
+  if (preview && id) return <GuideSheet id={id} onClose={() => setPreview(false)} />;
   return (
-    <GymSheet label="THIS WORKOUT ONLY" title={option?.name ?? `Swap ${exercise.name}`} onClose={onClose}>
+    <GymSheet label="THIS WORKOUT ONLY" title={option?.name ?? `Swap ${exercise.name}`} onClose={onClose}
+      onBack={option ? () => setOption(null) : undefined}
+      footer={option && (
+        <Pressable accessibilityRole="button" disabled={!weight} accessibilityState={{ disabled: !weight }}
+          style={[ui.primary, !weight && ui.disabled]} onPress={() => weight && choose({ key: option.key, weight })}>
+          <Text style={ui.action}>USE FOR TODAY</Text>
+        </Pressable>
+      )}>
       {option ? (
         <>
           <Text style={ui.body}>{remaining} {remaining === 1 ? "set" : "sets"} left × {exercise.reps}{exercise.type === "black" ? "+" : ""} reps</Text>
-          <Text style={ui.detail}>
-            {prior
-              ? `Last time on this lift · ${prior.weight} ${units} × ${prior.reps}.`
-              : `Choose a starting weight for ${option.name}.`}
-            {option.equipment === "Dumbbells" ? " Enter the combined weight of both dumbbells." : ""}
-          </Text>
+          {(prior || option.equipment !== "Dumbbells") && (
+            <Text style={ui.detail}>
+              {prior ? `Last time · ${prior.weight} ${units}${option.equipment === "Dumbbells" ? " total" : ""} × ${prior.reps}.`
+                : `Choose a starting weight for ${option.name}.`}
+            </Text>
+          )}
+          {option.equipment === "Dumbbells" && <PairMode load={load} units={units} />}
           <View style={ui.row}>
-            <TextInput value={load} keyboardType="decimal-pad" selectTextOnFocus placeholder="Weight"
+            <TextInput value={load.text} keyboardType="decimal-pad" selectTextOnFocus={!!prior}
+              placeholder={load.each ? "One dumbbell" : "Weight"} maxLength={10}
               placeholderTextColor={colors.textSecondary} style={[ui.input, styles.field]}
-              onChangeText={setInput} accessibilityLabel={`Starting weight for ${option.name}`} />
-            <Text style={ui.caption}>{units.toUpperCase()}</Text>
+              onChangeText={load.setText} accessibilityLabel={`Starting weight for ${option.name}`} />
+            <Text style={ui.caption}>{units.toUpperCase()}{load.each ? " EACH" : option.equipment === "Dumbbells" ? " TOTAL" : ""}</Text>
           </View>
-          {!!load && !weight && <Text style={ui.error}>Use a weight above zero up to {MAX_LOAD} {units}, with up to two decimal places.</Text>}
-          <Pressable accessibilityRole="button" disabled={!weight} style={[ui.primary, !weight && ui.disabled]}
-            onPress={() => weight && choose({ key: option.key, weight })}>
-            <Text style={ui.action}>USE FOR TODAY</Text>
+          {!!load.text && !weight && <Text style={ui.error}>Use a weight above zero up to {load.maximum / (load.each ? 2 : 1)} {units}, with up to two decimal places.</Text>}
+          <Pressable onPress={() => setPreview(true)} accessibilityRole="button" style={ui.secondary}>
+            <Text style={ui.link}>PREVIEW EXERCISE GUIDE ›</Text>
           </Pressable>
           <Pressable style={ui.secondary} accessibilityRole="button" onPress={() => {
-            setOption(null); setInput(undefined);
+            setOption(null);
           }}>
             <Text style={ui.link}>BACK TO OPTIONS</Text>
           </Pressable>
@@ -89,13 +102,18 @@ function SwapSheet({ exercise, totalSets, units, onSwap, onClose }: SwapProps & 
               <Pressable key={item.key} style={styles.option} accessibilityRole="button"
                 accessibilityLabel={`Choose ${item.name}`} onPress={() => {
                   if (previous) choose({ key: item.key });
-                  else setOption(item);
+                  else {
+                    load.begin(last?.weight, item.equipment === "Dumbbells");
+                    setOption(item);
+                  }
                 }}>
                 <View style={{ flex: 1 }}>
                   <Text style={ui.body}>{item.name}</Text>
                   <Text style={styles.meta}>
                     {previous ? `Resume · ${previous.sets.length} logged today`
-                      : last ? `Last · ${last.weight} ${units} × ${last.reps}`
+                      : last ? item.equipment === "Dumbbells"
+                        ? `Last · ${eachWeight(last.weight)} ${units} each × ${last.reps}`
+                        : `Last · ${last.weight} ${units} × ${last.reps}`
                         : `${item.equipment} · Set starting weight`}
                   </Text>
                 </View>
