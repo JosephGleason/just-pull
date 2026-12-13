@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from "react-native";
 import { ExerciseLog } from "../types";
+import { scheduledName } from "../swaps";
 import { colors, fonts } from "../theme";
 
 interface WorkoutSummaryProps {
@@ -117,6 +118,7 @@ export function WorkoutSummary({
               <Text style={styles.setLogIndex}>{i + 1}</Text>
               <View style={styles.setLogInfo}>
                 <Text style={styles.setLogName}>{ex.name}</Text>
+                {!!ex.replaces && <Text style={styles.substitute}>SWAP FOR {scheduledName(ex).toUpperCase()}</Text>}
                 <Text style={styles.setLogDetail}>{formatSets(ex) || "No sets logged"}</Text>
               </View>
               {open ? (
@@ -312,6 +314,7 @@ const styles = StyleSheet.create({
   setLogInfo: {
     flex: 1,
   },
+  substitute: { color: colors.accentHot, fontFamily: fonts.mono, fontSize: 11, marginTop: 3 },
   setLogName: {
     fontFamily: fonts.display,
     fontSize: 18,

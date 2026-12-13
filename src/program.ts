@@ -102,3 +102,9 @@ export function getSetsForWeek(
   const adjusted = is_deload ? Math.max(0, base - 2) : base;
   return Math.max(0, adjusted);
 }
+
+// The seat stays in the same place on 4- and 8-rep days. A substitute has
+// its own movement key so its setup never appears on the regular exercise.
+export function movementKey(key: string): string {
+  return key.replace(/_\d+$/, "");
+}

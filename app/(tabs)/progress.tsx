@@ -12,6 +12,8 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTrainingCycle } from "../../src/hooks/useTrainingPlan";
 import { useSelector } from "@legendapp/state/react";
 import { WeeklyReport } from "../../src/components/WeeklyReport";
+import { LiftHistory } from "../../src/components/LiftHistory";
+import { recentSwaps } from "../../src/workoutProgress";
 import { NextTargets } from "../../src/components/NextTargets";
 import { useWorkoutHistory } from "../../src/hooks/useWorkoutHistory";
 import { profile$ } from "../../src/lib/store";
@@ -70,6 +72,7 @@ function StrengthView() {
 
   const units = profile?.units ?? "lb";
   const hasHistory = history.length > 0;
+  const swaps = useMemo(() => recentSwaps(history), [history]);
   const selectedGroup = LIFT_GROUPS[selectedGroupIdx];
 
   // Compute weeks of data
@@ -230,6 +233,23 @@ function StrengthView() {
         ))}
       </View>
 
+      {swaps.length > 0 && (
+        <View style={styles.swapSection}>
+          <Text style={[styles.sectionLabel, styles.swapHeading]}>SWAP HISTORY</Text>
+          {swaps.map(({ lift, previous }) => (
+            <View style={styles.swapRow} key={lift.key}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.swapName}>{lift.name}</Text>
+                <Text style={styles.swapDetails}>{lift.reps} REPS · {previous[0].date}</Text>
+              </View>
+              <View style={{ width: 84 }}>
+                <LiftHistory exercise={lift} previous={previous} units={units} short />
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
+
       {/* Muscle Heatmap */}
       {cycleState && (
         <View style={styles.heatmapSection}>
@@ -246,6 +266,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.bg,
   },
+  swapHeading: { color: "#B9B4AA" },
+  swapSection: { paddingHorizontal: 16, paddingTop: 22 },
+  swapRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 9,
+    borderBottomWidth: 1, borderBottomColor: colors.hairline },
+  swapName: { fontFamily: fonts.semiBold, color: colors.text, fontSize: 16 },
+  swapDetails: { fontFamily: fonts.mono, color: "#B9B4AA", fontSize: 11, marginTop: 3 },
   sections: { flexDirection: "row", borderBottomWidth: 1, borderColor: colors.hairline },
   section: { flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center",
     borderBottomWidth: 2, borderBottomColor: "transparent" },

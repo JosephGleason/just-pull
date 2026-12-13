@@ -2,9 +2,10 @@ import { useRef } from "react";
 import * as Crypto from "expo-crypto";
 import * as Haptics from "expo-haptics";
 import { batch } from "@legendapp/state";
-import { CurrentSessionData, ExerciseLog, SetLog, WorkoutLogInput, ProgramExercise, ExerciseWeightInput, CycleStateInput } from "../types";
+import { CurrentSessionData, ExerciseLog, SessionExercise, SetLog, WorkoutLogInput, ProgramExercise, ExerciseWeightInput, CycleStateInput } from "../types";
 import { getProgramDay, getSetsForWeek } from "../program";
-import { completedExercises, getSetTargets } from "../workoutProgress";
+import { changeMovement, earlierCount, type SwapChoice } from "../swaps";
+import { reviewExercises, getSetTargets } from "../workoutProgress";
 import { advanceCycleState, resetPrsForNewCycle } from "./useCycleState";
 import { weights$, cycle_state$, current_session$, increments$, workouts$ } from "../lib/store";
 import { workoutRecords } from "../records";
@@ -23,8 +24,8 @@ export function getTargetSets(
   return getSetsForWeek(exercise, cycleState.week_number, cycleState.is_deload);
 }
 
-export function countLoggedSets(exercises: ExerciseLog[]): number {
-  return exercises.reduce((sum, ex) => sum + ex.sets.length, 0);
+export function countLoggedSets(exercises: SessionExercise[]): number {
+  return exercises.reduce((sum, ex) => sum + ex.sets.length + earlierCount(ex), 0);
 }
 
 export function buildSessionExercises(
@@ -75,12 +76,29 @@ export function useWorkout() {
     current_session$.set({ id: (cycleState as any).id, data: sessionData } as any);
   };
 
-  const logSet = (exerciseIndex: number, set: SetLog, expectedIndex?: number): boolean => {
+  const swapExercise = (index: number, expectedKey: string, choice: SwapChoice): boolean => {
+    const session = current_session$.get()?.data as CurrentSessionData | undefined;
+    const cycle = cycle_state$.get();
+    if (!session || !cycle) return false;
+    const active = session.exercises[index];
+    if (!active || active.key !== expectedKey ||
+        active.sets.length >= getSetTargets(session, cycle.is_deload)[index]) return false;
+    const changed = changeMovement(active, choice);
+    if (!changed) return false;
+    const exercises = session.exercises.map((ex, i) => i === index ? changed : ex);
+    current_session$.data.set({ ...session, exercises });
+    // An undo snapshot from a previous movement could erase the swap.
+    lastSessionSnapshotRef.current = null;
+    lastWeightsSnapshotRef.current = null;
+    return true;
+  };
+
+  const logSet = (exerciseIndex: number, set: SetLog, expectedIndex?: number, expectedKey?: string): boolean => {
     const currentData = current_session$.get()?.data as CurrentSessionData | undefined;
     const cycle = cycle_state$.get();
     if (!currentData || !cycle) return false;
     const exercise = currentData.exercises[exerciseIndex];
-    if (!exercise) return false;
+    if (!exercise || (expectedKey && exercise.key !== expectedKey)) return false;
 
     // Never turn navigation, a stale screen or an extra tap into another set.
     if (expectedIndex !== undefined && expectedIndex !== exercise.sets.length) return false;
@@ -101,7 +119,8 @@ export function useWorkout() {
 
     const updatedExercises = currentData.exercises.map((ex: ExerciseLog, i: number) => {
       if (i !== exerciseIndex) return ex;
-      return { ...ex, sets: [...ex.sets, set] };
+      const entry = exercise.replaces || earlierCount(exercise) > 0 ? { ...set, is_pr: false } : set;
+      return { ...ex, sets: [...ex.sets, entry] };
     });
 
     const updatedData: CurrentSessionData = { ...currentData, exercises: updatedExercises };
@@ -133,7 +152,7 @@ export function useWorkout() {
     const cycleState = cycle_state$.get();
     if (!sessionRow?.data || !cycleState) return;
 
-    const currentData = sessionRow.data;
+    const currentData: CurrentSessionData = sessionRow.data;
 
     // Nothing was actually performed (every exercise skipped / zero sets).
     // Treat as a discard: don't write an empty log or advance the cycle, which
@@ -147,11 +166,11 @@ export function useWorkout() {
     const uid = auth$.uid.get();
 
     const targets = getSetTargets(currentData, cycleState.is_deload);
-    const completed = completedExercises(currentData.exercises, targets, currentWeights);
+    const { completed, recordTargets } = reviewExercises(currentData.exercises, targets, currentWeights);
     const previous = (Object.values(workouts$.get() ?? {}) as (WorkoutLogInput & {
       user_id: string; deleted?: boolean;
     })[]).filter(w => w && w.user_id === uid && !w.deleted);
-    const records = workoutRecords(completed, targets, previous);
+    const records = workoutRecords(completed, recordTargets, previous);
     const id = Crypto.randomUUID();
 
     // batch() groups all observable mutations into a single tick, minimising
@@ -160,7 +179,7 @@ export function useWorkout() {
       // Only program attempts advance the plan. A history best is display-only.
       completed.forEach((ex) => {
         const w = currentWeights[ex.key];
-        if (ex.sets.some(set => set.is_pr)) {
+        if (!ex.replaces && ex.sets.some(set => set.is_pr)) {
           weights$[ex.key].set({ ...w, pr_status: "succeeded" as const, user_id: uid } as any);
         }
       });
@@ -172,7 +191,7 @@ export function useWorkout() {
         day: currentData.day,
         week: currentData.week,
         cycle: currentData.cycle,
-        exercises: records.exercises,
+        exercises: records.exercises.filter(ex => ex.sets.length > 0 || !ex.replaces),
         completed_at: finished.toISOString(),
       };
 
@@ -204,7 +223,8 @@ export function useWorkout() {
   const discardWorkout = () => {
     // Roll back any failPr mutations made during the session so a discarded
     // workout leaves no orphaned "failed" PR status behind.
-    const exercises: ExerciseLog[] = current_session$.get()?.data?.exercises ?? [];
+    const active: SessionExercise[] = current_session$.get()?.data?.exercises ?? [];
+    const exercises = active.flatMap(ex => [...(ex.earlier ?? []), ex]);
     batch(() => {
       for (const ex of exercises) {
         const weight = weights$[ex.key].get();
@@ -227,6 +247,7 @@ export function useWorkout() {
 
   return {
     startWorkout,
+    swapExercise,
     logSet,
     undoLastSet,
     failPr,

@@ -147,7 +147,7 @@ function countSetsPerMuscle(
 
   for (const workout of thisWeekWorkouts) {
     for (const exercise of workout.exercises) {
-      const muscles = EXERCISE_MUSCLE_MAP[exercise.key];
+      const muscles = EXERCISE_MUSCLE_MAP[exercise.replaces ?? exercise.key];
       if (!muscles) continue;
       const setCount = exercise.sets.length;
       for (const muscle of muscles) {

@@ -2,11 +2,13 @@ import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { WarmupSet } from "../hooks/useWarmup";
 import { colors, typography, spacing, fonts } from "../theme";
-import { calculatePlates, formatPlatesPerSide } from "../utils/plates";
+import { usePlates } from "../hooks/useGym";
+import type { Units } from "../types";
+import { formatPlatesPerSide } from "../utils/plates";
 
 interface WarmupSuggestionProps {
   warmupSets: WarmupSet[];
-  units: string;
+  units: Units;
   onDismiss: () => void;
 }
 
@@ -15,9 +17,10 @@ export function WarmupSuggestion({
   units,
   onDismiss,
 }: WarmupSuggestionProps) {
+  const { rack, calculate } = usePlates(units);
   if (warmupSets.length === 0) return null;
 
-  const barWeight = units === "kg" ? 20 : 45;
+  const barWeight = rack.bar;
 
   return (
     <View style={styles.container}>
@@ -27,7 +30,7 @@ export function WarmupSuggestion({
         {warmupSets.map((set, index) => {
           const plateText =
             set.weight > barWeight
-              ? formatPlatesPerSide(calculatePlates(set.weight, units).plates)
+              ? formatPlatesPerSide(calculate(set.weight).plates)
               : "";
           return (
             <View key={index} style={styles.row}>
@@ -40,7 +43,7 @@ export function WarmupSuggestion({
                   <Text style={styles.reps}>{set.reps}</Text>
                 </View>
                 {plateText ? (
-                  <Text style={styles.plateText}>{plateText}</Text>
+                  <Text style={styles.plateText}>{plateText} per side</Text>
                 ) : null}
               </View>
             </View>

@@ -1,20 +1,29 @@
 import React, { useState } from "react";
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import type { ExerciseLog, SetLog } from "../types";
+import type { SessionExercise, SetLog, Units } from "../types";
 import type { PreviousLift } from "../workoutProgress";
 import type { WarmupSet } from "../hooks/useWarmup";
 import { WarmupSuggestion } from "./WarmupSuggestion";
-import { PlateCalculator } from "./PlateCalculator";
+import { usePlates } from "../hooks/useGym";
+import { GymSheet, ui } from "./GymSheet";
+import { NearbyLoads, PlateCalculator, PlateWarning } from "./PlateCalculator";
+import { earlierCount, scheduledName, variation, type SwapChoice } from "../swaps";
+import { SwapExercise } from "./SwapExercise";
+import { SetupNote, PinnedNote } from "./SetupNote";
 import { LiftHistory } from "./LiftHistory";
 import { colors, fonts } from "../theme";
 
 interface SetLoggerProps {
-  exercise: ExerciseLog;
+  exercise: SessionExercise;
+  onSwap: (choice: SwapChoice) => boolean;
   totalSets: number;
   weight: number;
   isPrAttempt: boolean;
   previous: PreviousLift[];
-  units: string;
+  units: Units;
+  currentWeight: number;
+  setWeight: (value: number) => void;
+  isBarbell: boolean;
   isChinups: boolean;
   warmupSets: WarmupSet[];
   onComplete: (set: SetLog) => void;
@@ -52,7 +61,7 @@ function Stepper({
     return (
       <TouchableOpacity
         style={[styles.stepButton, !!inline && styles.inlineButton]}
-        onPress={() => onChange(Math.max(0, value + delta))}
+        onPress={() => onChange(Math.max(0, Number((value + delta).toFixed(2))))}
         accessibilityRole="button"
         accessibilityLabel={`${action} ${amount} ${noun}`}
       >
@@ -92,6 +101,9 @@ export function SetLogger({
   exercise,
   totalSets,
   weight,
+  currentWeight,
+  setWeight,
+  isBarbell,
   isPrAttempt,
   previous,
   units,
@@ -99,23 +111,30 @@ export function SetLogger({
   warmupSets,
   onComplete,
   onSkip,
+  onSwap,
   onNext,
   nextExercise,
 }: SetLoggerProps) {
-  const [currentWeight, setWeight] = useState(weight);
+  const { calculate, ready: rackReady } = usePlates(units);
+  const plan = isBarbell && rackReady ? calculate(currentWeight) : null;
+  const [confirmation, setConfirmation] = useState<SetLog | null>(null);
   const [reps, setReps] = useState(exercise.reps);
   const [showPlates, setShowPlates] = useState(false);
   const [showWarmup, setShowWarmup] = useState(false);
   const [space, setSpace] = useState(500);
-  const compact = space < 465;
-  const tight = space < 385;
+  const extra = (plan && !plan.available ? 50 : 0) + (exercise.replaces ? 40 : 0);
+  const compact = space - extra < 465;
+  const tight = space - extra < 385;
   const { sets, name, type, reps: targetReps } = exercise;
   const isAmrap = type === "black";
   const done = sets.length >= totalSets;
+  const kept = earlierCount(exercise);
   const last = sets[sets.length - 1];
   const canRepeat = last && !last.failed && last.reps > 0;
-  const weightDelta = currentWeight - weight;
-  const plateButton = !isChinups && (
+  const weightDelta = Number((currentWeight - weight).toFixed(2));
+  const paired = variation(exercise)?.equipment === "Dumbbells";
+  const loadLabel = isChinups ? "ADDED" : paired ? "BOTH" : "WEIGHT";
+  const plateButton = !isChinups && !exercise.replaces && (
     <TouchableOpacity
       onPress={() => setShowPlates(true)}
       style={styles.plates}
@@ -128,23 +147,36 @@ export function SetLogger({
 
   function submit(failed: boolean, actualWeight = currentWeight, actualReps = reps) {
     if (done || (!failed && actualReps <= 0)) return;
-    onComplete({
+    const set = {
       weight: actualWeight,
       reps: actualReps,
       is_amrap: isAmrap,
       is_pr: isPrAttempt && actualWeight >= weight,
       failed,
-    });
+    };
+    if (isBarbell && rackReady && !calculate(actualWeight).available) setConfirmation(set);
+    else onComplete(set);
   }
 
   if (done) {
     return (
       <View style={styles.container}>
-        <ScrollView contentContainerStyle={styles.completed}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.completed}>
           <Text style={styles.name}>{name.toUpperCase()}</Text>
+          <PinnedNote lift={exercise} />
+          <SetupNote lift={exercise} inline />
           <Text style={[styles.meta, styles.success]}>
-            {sets.length} OF {totalSets} SETS LOGGED
+            {sets.length + kept} OF {totalSets + kept} SETS LOGGED
           </Text>
+          {exercise.earlier?.map(row => (
+            <View key={row.key} style={styles.earlier}>
+              <Text style={styles.meta}>{row.name.toUpperCase()}</Text>
+              <Text style={styles.resultValue}>
+                {row.sets.map(set => `${set.failed ? "✗ " : ""}${set.weight} ${units} × ${set.reps}`).join(" · ")}
+              </Text>
+            </View>
+          ))}
+          {kept > 0 && <Text style={styles.meta}>{name.toUpperCase()}</Text>}
           {sets.map((set, i) => (
             <View key={i} style={styles.result}>
               <Text style={styles.meta}>SET {i + 1}</Text>
@@ -170,6 +202,7 @@ export function SetLogger({
   return (
     <View style={styles.container}>
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         style={styles.scroll}
         contentContainerStyle={styles.content}
         onLayout={(event) => setSpace(event.nativeEvent.layout.height)}
@@ -178,30 +211,31 @@ export function SetLogger({
         <View style={[styles.header, compact && styles.smallHeader]}>
           <View style={styles.title}>
             <Text
-              style={[styles.name, compact && styles.smallName]}
-              numberOfLines={1}
+              style={[styles.name, compact && styles.smallName, name.length > 10 && styles.longName]}
+              numberOfLines={name.length > 10 ? 2 : 1}
               adjustsFontSizeToFit
             >
               {name.toUpperCase()}
             </Text>
             <Text style={styles.meta}>
               SET {sets.length + 1} OF {totalSets}
-              {tight ? "" : ` · ${totalSets} × ${targetReps}`}
+              {tight || isPrAttempt ? "" : ` · ${totalSets} × ${targetReps}`}
               {isAmrap ? " · AMRAP" : ""}
               {isPrAttempt && currentWeight >= weight && (
                 <Text style={styles.pr}>{tight ? " · PR" : " · PR ATTEMPT"}</Text>
               )}
             </Text>
           </View>
-          <TouchableOpacity
-            onPress={onSkip}
-            style={styles.skip}
-            accessibilityLabel={`Skip ${name}`}
-            accessibilityRole="button"
-          >
-            <Text style={styles.actionText}>SKIP LIFT</Text>
-          </TouchableOpacity>
+          <SetupNote lift={exercise} />
+          <SwapExercise exercise={exercise} totalSets={totalSets} units={units} onSwap={onSwap} />
         </View>
+        {(exercise.replaces || exercise.earlier?.length) ? (
+          <Text style={styles.swapInfo}>
+            {exercise.replaces ? `SWAP FOR ${scheduledName(exercise).toUpperCase()}` : "BACK ON PLAN"}
+            {kept > 0 ? ` · ${kept} earlier ${kept === 1 ? "set" : "sets"} kept` : ""}
+          </Text>
+        ) : null}
+        <PinnedNote lift={exercise} />
         <View style={styles.links}>
           <LiftHistory exercise={exercise} previous={previous} units={units} short={tight} />
           {warmupSets.length > 0 && (
@@ -221,12 +255,12 @@ export function SetLogger({
           {!tight && (
             <View style={styles.labels}>
               <Text style={styles.meta}>
-                {isChinups ? "ADDED WEIGHT" : "WEIGHT"} · {units.toUpperCase()}
+                {isChinups ? "ADDED WEIGHT" : paired ? "BOTH DUMBBELLS" : "WEIGHT"} · {units.toUpperCase()}
               </Text>
               {weightDelta !== 0 && (
                 <Text style={styles.delta}>
                   {weightDelta > 0 ? "+" : ""}
-                  {weightDelta} VS PLAN
+                  {weightDelta} {exercise.replaces ? "VS START" : "VS PLAN"}
                 </Text>
               )}
               {plateButton}
@@ -238,9 +272,12 @@ export function SetLogger({
             onChange={setWeight}
             compact={compact}
             inline={
-              tight ? `${isChinups ? "ADDED" : "WEIGHT"} · ${units.toUpperCase()}` : undefined
+              tight ? `${loadLabel} · ${units.toUpperCase()}` : undefined
             }
           />
+          {plan && !plan.available && (
+            <PlateWarning weight={currentWeight} plan={plan} units={units} onSelect={setWeight} />
+          )}
         </View>
         <View style={styles.section}>
           {!tight && (
@@ -305,21 +342,46 @@ export function SetLogger({
               accessibilityRole="button"
               accessibilityLabel={`Repeat last set: ${last.weight} ${units} times ${last.reps} reps`}
             >
-              <Text style={styles.actionText} numberOfLines={1} adjustsFontSizeToFit>
+              <Text style={[styles.actionText, styles.repeatText]} numberOfLines={2} adjustsFontSizeToFit>
                 REPEAT · {isChinups ? "+" : ""}
                 {last.weight} {units} × {last.reps}
               </Text>
             </TouchableOpacity>
           )}
+          <TouchableOpacity
+            onPress={onSkip}
+            style={styles.skip}
+            accessibilityLabel={`Skip ${name}`}
+            accessibilityRole="button"
+          >
+            <Text style={styles.actionText}>SKIP LIFT</Text>
+          </TouchableOpacity>
         </View>
       </View>
       {showPlates && (
         <PlateCalculator
-          visible
+          onSelect={value => { setWeight(value); setShowPlates(false); }}
           weight={currentWeight}
           units={units}
           onClose={() => setShowPlates(false)}
         />
+      )}
+      {confirmation && (
+        <GymSheet label="CHECK WEIGHT" title={`${confirmation.weight} ${units} unavailable`}
+          onClose={() => setConfirmation(null)}>
+          <Text style={ui.body}>Your saved bar and plates can’t make this weight. Pick another load, or confirm what you actually lifted.</Text>
+          <NearbyLoads plan={calculate(confirmation.weight)} units={units} onSelect={value => {
+            setWeight(value);
+            setReps(confirmation.reps);
+            setConfirmation(null);
+          }} />
+          <TouchableOpacity style={ui.secondary} accessibilityRole="button" onPress={() => {
+            setConfirmation(null);
+            onComplete(confirmation);
+          }}>
+            <Text style={ui.link}>LOG {confirmation.failed ? "FAILED " : ""}{confirmation.weight} {units.toUpperCase()} × {confirmation.reps} ANYWAY</Text>
+          </TouchableOpacity>
+        </GymSheet>
       )}
       {showWarmup && (
         <Modal animationType="fade" transparent onRequestClose={() => setShowWarmup(false)}>
@@ -352,6 +414,7 @@ const styles = StyleSheet.create({
   },
   smallHeader: { paddingTop: 2, paddingBottom: 2 },
   smallName: { fontSize: 27, lineHeight: 35 },
+  longName: { fontSize: 23, lineHeight: 29 },
   title: { flex: 1, paddingRight: 8 },
   name: { fontFamily: fonts.display, fontSize: 34, lineHeight: 43, color: colors.text },
   meta: {
@@ -362,6 +425,7 @@ const styles = StyleSheet.create({
     lineHeight: 17,
   },
   pr: { color: colors.pr },
+  swapInfo: { fontFamily: fonts.monoMedium, fontSize: 11, color: colors.pr, lineHeight: 16, paddingVertical: 6 },
   skip: {
     minHeight: 44,
     minWidth: 82,
@@ -443,6 +507,7 @@ const styles = StyleSheet.create({
     borderColor: colors.red,
   },
   failLabel: { fontFamily: fonts.display, fontSize: 19, color: "#FF7165" },
+  repeatText: { textAlign: "center", fontSize: 11 },
   repeat: {
     flex: 2,
     alignItems: "center",
@@ -457,6 +522,7 @@ const styles = StyleSheet.create({
   completed: { padding: 18, gap: 12 },
   success: { color: colors.green },
   failure: { color: "#FF7165" },
+  earlier: { gap: 6, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.hairlineStrong },
   result: {
     flexDirection: "row",
     alignItems: "center",

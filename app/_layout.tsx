@@ -6,6 +6,7 @@ import { useFonts } from "expo-font";
 import { useSelector } from "@legendapp/state/react";
 import { initAuth, auth$ } from "../src/lib/auth";
 import { profile$, is_ready$ } from "../src/lib/store";
+import { GymProvider } from "../src/hooks/useGym";
 import { colors } from "../src/theme";
 
 function RootNavigator() {
@@ -26,7 +27,7 @@ function RootNavigator() {
   const ready = !needsAuth && !needsOnboarding;
 
   return (
-    <>
+    <GymProvider uid={uid}>
       <StatusBar style="light" />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="auth" redirect={!needsAuth} />
@@ -38,7 +39,7 @@ function RootNavigator() {
           redirect={!ready}
         />
       </Stack>
-    </>
+    </GymProvider>
   );
 }
 

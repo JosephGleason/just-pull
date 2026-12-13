@@ -16,12 +16,14 @@ import { useTrainingCycle, useExerciseWeights } from "../src/hooks/useTrainingPl
 import { useSelector } from "@legendapp/state/react";
 import { profile$, current_session$ } from "../src/lib/store";
 import {
-  completedExercises,
+  reviewExercises,
   getSetTargets,
   lastPerformances,
   nextUnfinished,
 } from "../src/workoutProgress";
-import { calculatePlates, formatPlatesPerSide } from "../src/utils/plates";
+import { earlierCount, type SwapChoice } from "../src/swaps";
+import { usePlates } from "../src/hooks/useGym";
+import { formatPlatesPerSide } from "../src/utils/plates";
 import { useToday, useWorkoutHistory } from "../src/hooks/useWorkoutHistory";
 import { toDate } from "../src/utils/date";
 import { computeLayoffReturn } from "../src/layoffReturn";
@@ -55,7 +57,7 @@ export default function WorkoutScreen() {
     [history, today]
   );
   const isLoading = !profile;
-  const { startWorkout, logSet, undoLastSet, failPr, finishWorkout, discardWorkout } = useWorkout();
+  const { startWorkout, swapExercise, logSet, undoLastSet, failPr, finishWorkout, discardWorkout } = useWorkout();
   const timer = useTimer();
 
   const [currentExerciseIndex, setCurrentExerciseIndex] = useState(0);
@@ -157,13 +159,14 @@ export default function WorkoutScreen() {
   // Target weight for current exercise
   const targetWeight =
     currentExercise && cycleState
-      ? getTargetWeight(currentExercise.key, weights, cycleState, layoff.factor)
+      ? currentExercise.startingWeight ?? getTargetWeight(currentExercise.key, weights, cycleState, layoff.factor)
       : 0;
 
   // Is this a PR attempt?  Never while easing back from a layoff — you're
   // rebuilding at reduced load, not chasing a new max.
   const isPrAttempt =
     !layoff.active &&
+    currentExercise && !currentExercise.replaces && !earlierCount(currentExercise) &&
     cycleState !== null &&
     cycleState.cycle_number > 1 &&
     currentExercise?.type !== "black" &&
@@ -176,14 +179,16 @@ export default function WorkoutScreen() {
   );
 
   const isChinups = currentExercise?.key.startsWith("chinups") ?? false;
-  const barWeight = units === "kg" ? 20 : 45;
-  const isBarbell = !isChinups && currentExercise?.type !== "black";
+  const { rack, calculate, ready: rackReady } = usePlates(units);
+  const isBarbell = !isChinups && !currentExercise?.replaces && currentExercise?.type !== "black";
+  const [draft, setDraft] = useState<{ key: string; index: number; load: number } | null>(null);
+  const last = currentExercise?.sets[currentSetIndex - 1];
+  const startingLoad = last && !last.failed && last.reps >= currentExercise.reps ? last.weight : targetWeight;
+  const load = draft?.key === exerciseKey && draft?.index === currentSetIndex ? draft.load : startingLoad;
   const warmupSets =
-    currentSetIndex === 0 && isBarbell ? generateWarmupSets(targetWeight, barWeight) : [];
-  const plates =
-    isBarbell && targetWeight > barWeight
-      ? formatPlatesPerSide(calculatePlates(targetWeight, units).plates)
-      : "";
+    currentSetIndex === 0 && isBarbell && rackReady ? generateWarmupSets(load, rack.bar, calculate) : [];
+  const plan = isBarbell && rackReady ? calculate(load) : null;
+  const plates = plan?.available ? formatPlatesPerSide(plan.plates) : "";
   const nextIndex = nextUnfinished(exercises, targets, currentExerciseIndex, skipped);
 
   function navigateTo(index: number) {
@@ -195,6 +200,13 @@ export default function WorkoutScreen() {
     }
     setCurrentExerciseIndex(index);
     setIsComplete(false);
+  }
+
+  function handleSwap(choice: SwapChoice) {
+    if (!swapExercise(currentExerciseIndex, currentExercise.key, choice)) return false;
+    setDraft(null);
+    setUndo(null);
+    return true;
   }
 
   function moveOn() {
@@ -226,8 +238,9 @@ export default function WorkoutScreen() {
     if (!cycleState || !currentExercise || finishedLift) return;
     const now = Date.now();
     if (now - lastTapAt.current < 500) return;
-    if (!logSet(currentExerciseIndex, set, currentSetIndex)) return;
+    if (!logSet(currentExerciseIndex, set, currentSetIndex, currentExercise.key)) return;
     lastTapAt.current = now;
+    setDraft(null);
 
     const missed = set.failed || set.reps < currentExercise.reps;
     if (isPrAttempt && set.is_pr && missed) failPr(currentExercise.key);
@@ -311,14 +324,14 @@ export default function WorkoutScreen() {
 
   // Summary screen
   if (isComplete) {
-    const completed = completedExercises(exercises, targets, weights);
-    const preview = workoutRecords(completed, targets, history);
+    const { completed, recordTargets, displayTargets, positions } = reviewExercises(exercises, targets, weights);
+    const preview = workoutRecords(completed, recordTargets, history);
     return (
       <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <WorkoutSummary
           exercises={preview.exercises}
-          targets={targets}
-          onResume={navigateTo}
+          targets={displayTargets}
+          onResume={index => navigateTo(positions[index])}
           onFinish={handleFinish}
           onDiscard={confirmDiscard}
           isFirstWorkout={history.length === 0}
@@ -374,7 +387,7 @@ export default function WorkoutScreen() {
           prescription={
             finishedLift
               ? "All sets logged"
-              : `Set ${currentSetIndex + 1}/${totalSets} · ${isChinups ? "+" : ""}${targetWeight} ${units} × ${currentExercise.reps}${currentExercise.type === "black" ? "+" : ""}`
+              : `Set ${currentSetIndex + 1}/${totalSets} · ${isChinups ? "+" : ""}${load} ${units} × ${currentExercise.reps}${currentExercise.type === "black" ? "+" : ""}`
           }
           plates={!finishedLift && plates ? `${plates} ${units} per side` : null}
         />
@@ -385,12 +398,16 @@ export default function WorkoutScreen() {
         exercise={currentExercise}
         totalSets={totalSets}
         weight={targetWeight}
+        currentWeight={load}
+        setWeight={value => setDraft({ key: currentExercise.key, index: currentSetIndex, load: value })}
+        isBarbell={isBarbell}
         isPrAttempt={isPrAttempt}
         previous={previous}
         warmupSets={warmupSets}
         units={units}
         isChinups={isChinups}
         onComplete={handleCompleteSet}
+        onSwap={handleSwap}
         onSkip={skipExercise}
         onNext={moveOn}
         nextExercise={exercises[nextIndex]?.name}

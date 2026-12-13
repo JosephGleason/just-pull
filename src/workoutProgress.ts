@@ -1,13 +1,15 @@
 import { getProgramDay, getSetsForWeek } from "./program";
-import type { CurrentSessionData, ExerciseLog, ExerciseWeightInput, WorkoutLogRow } from "./types";
+import { earlierCount, performed, scheduledKey } from "./swaps";
+import type { CurrentSessionData, ExerciseLog, ExerciseWeightInput, SessionExercise, WorkoutLogRow } from "./types";
 
 // Both the logger and its navigation use the same prescription. A tab's
 // position never tells us whether the lifter actually did those sets.
 export function getSetTargets(session: CurrentSessionData, deload: boolean): number[] {
   const { exercises } = getProgramDay(session.day);
-  return session.exercises.map(({ key }) => {
-    const plan = exercises.find((exercise) => exercise.key === key);
-    return plan ? getSetsForWeek(plan, session.week, deload) : 0;
+  return session.exercises.map(active => {
+    const plan = exercises.find(exercise => exercise.key === scheduledKey(active));
+    const planned = plan ? getSetsForWeek(plan, session.week, deload) : 0;
+    return Math.max(0, planned - earlierCount(active));
   });
 }
 
@@ -44,6 +46,22 @@ export function lastPerformances(history: WorkoutLogRow[], key: string): Previou
   return recent;
 }
 
+// Give alternate lifts their own recent history without adding machine
+// weights to the program's strength charts. Most recent movement first.
+export function recentSwaps(history: WorkoutLogRow[]) {
+  const groups = new Map<string, { lift: ExerciseLog; previous: PreviousLift[] }>();
+  for (let i = history.length - 1; i >= 0; i--) {
+    const workout = history[i];
+    for (const ex of workout.exercises) {
+      if (!ex.replaces || !ex.sets.length) continue;
+      if (!groups.has(ex.key)) groups.set(ex.key, { lift: { ...ex, sets: [] }, previous: [] });
+      const { previous } = groups.get(ex.key)!;
+      if (previous.length < 3) previous.push({ date: workout.date, sets: ex.sets });
+    }
+  }
+  return [...groups.values()];
+}
+
 // The summary and the saved result must agree. Finishing early must not
 // promote a heavier weight on the strength of only part of the plan.
 function earnedRecord(
@@ -51,7 +69,7 @@ function earnedRecord(
   target: number,
   weight: ExerciseWeightInput | undefined
 ): boolean {
-  if (exercise.type === "black" || weight?.pr_status !== "pending" || weight.pr == null)
+  if (exercise.replaces || exercise.type === "black" || weight?.pr_status !== "pending" || weight.pr == null)
     return false;
   const goal = weight.pr;
   return (
@@ -82,4 +100,33 @@ export function completedExercises(
       })),
     };
   });
+}
+
+// The review screen and save path share the same rows. A split slot displays
+// the remaining set count on its active movement. Earning a record still
+// requires the full prescription on a single movement.
+export function reviewExercises(
+  active: SessionExercise[],
+  targets: number[],
+  weights: Record<string, ExerciseWeightInput>
+) {
+  const rows: ExerciseLog[] = [];
+  const recordTargets: number[] = [];
+  const displayTargets: number[] = [];
+  const positions: number[] = [];
+  active.forEach((ex, i) => {
+    const full = targets[i] + earlierCount(ex);
+    for (const prior of ex.earlier ?? []) {
+      rows.push(prior);
+      recordTargets.push(full);
+      displayTargets.push(prior.sets.length);
+      positions.push(i);
+    }
+    rows.push(performed(ex));
+    recordTargets.push(full);
+    displayTargets.push(targets[i]);
+    positions.push(i);
+  });
+  const completed = completedExercises(rows, recordTargets, weights);
+  return { completed, recordTargets, displayTargets, positions };
 }

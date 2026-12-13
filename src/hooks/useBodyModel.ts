@@ -98,7 +98,7 @@ export function computeMuscleStates(
     if (wDate > bucket.lastDate) bucket.lastDate = wDate;
 
     for (const ex of w.exercises) {
-      const mapping = EXERCISE_MUSCLE_MAP[ex.key];
+      const mapping = EXERCISE_MUSCLE_MAP[ex.replaces ?? ex.key];
       if (!mapping) continue;
       const numSets = ex.sets.length;
       for (const [muscle, weight] of Object.entries(mapping)) {

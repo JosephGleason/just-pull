@@ -1,324 +1,137 @@
-import React from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  Modal,
-  TouchableOpacity,
-  ScrollView,
-} from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import { colors, typography, spacing, radius, fonts } from "../theme";
-import {
-  calculatePlates,
-  PlateInfo,
-  LB_PLATES,
-  KG_PLATES,
-  LB_PLATE_COLORS,
-  KG_PLATE_COLORS,
-} from "../utils/plates";
+import React, { useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { usePlates } from "../hooks/useGym";
+import { colors, fonts } from "../theme";
+import type { Units } from "../types";
+import { formatPlatesPerSide, type PlatePlan } from "../utils/plates";
+import { GymReady, GymSheet, ui } from "./GymSheet";
+import { RackEditor } from "./RackEditor";
 
-interface PlateCalculatorProps {
-  visible: boolean;
+interface Props {
   weight: number;
-  units: string;
+  units: Units;
+  onSelect: (weight: number) => void;
   onClose: () => void;
 }
 
-interface VisualPlate extends PlateInfo {
-  height: number;
-  width: number;
-}
-
-function getPlateHeight(plateWeight: number, maxPlate: number): number {
-  const minHeight = 32;
-  const maxHeight = 80;
-  const ratio = plateWeight / maxPlate;
-  return Math.round(minHeight + ratio * (maxHeight - minHeight));
-}
-
-function getPlateWidth(plateWeight: number, maxPlate: number): number {
-  const minWidth = 18;
-  const maxWidth = 28;
-  const ratio = plateWeight / maxPlate;
-  return Math.round(minWidth + ratio * (maxWidth - minWidth));
-}
-
-export function PlateCalculator({
-  visible,
-  weight,
-  units,
-  onClose,
-}: PlateCalculatorProps) {
-  const barWeight = units === "kg" ? 20 : 45;
-  const { plates: basePlates, error } = calculatePlates(weight, units);
-  const maxPlate = (units === "kg" ? KG_PLATES : LB_PLATES)[0];
-  const plates: VisualPlate[] = basePlates.map((p) => ({
-    ...p,
-    height: getPlateHeight(p.weight, maxPlate),
-    width: getPlateWidth(p.weight, maxPlate),
-  }));
-  const perSideWeight = weight > barWeight ? (weight - barWeight) / 2 : 0;
-
+function PlateDiagram({ plan, units, side }: { plan: PlatePlan; units: Units; side: number }) {
+  const largest = plan.plates[0]?.weight || 1;
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-    >
-      <TouchableOpacity
-        style={styles.overlay}
-        activeOpacity={1}
-        onPress={onClose}
-      >
-        <TouchableOpacity activeOpacity={1} style={styles.card}>
-          {/* Header */}
-          <View style={styles.header}>
-            <Text style={styles.title}>PLATE CALCULATOR</Text>
-            <TouchableOpacity onPress={onClose} hitSlop={12}>
-              <Ionicons name="close" size={24} color={colors.textSecondary} />
-            </TouchableOpacity>
+    <View style={styles.diagram}>
+      <View style={ui.row}>
+        <Text style={[ui.caption, { flex: 1 }]}>EACH SIDE</Text>
+        <Text style={ui.body}>{side} {units}</Text>
+      </View>
+      <ScrollView horizontal contentContainerStyle={styles.bar} showsHorizontalScrollIndicator={false}>
+        <View style={styles.handle} />
+        <View style={styles.collar} />
+        {plan.plates.map((plate, index) => (
+          <View key={index} style={[styles.plate, {
+            height: 48 + Math.round(46 * plate.weight / largest),
+            backgroundColor: plate.color,
+          }]}>
+            <Text style={[styles.plateText, plate.color === "#4D4A44" && { color: colors.text }]}>
+              {plate.weight}
+            </Text>
           </View>
+        ))}
+        <View style={styles.sleeve} />
+      </ScrollView>
+      <Text style={ui.body}>{plan.plates.length ? `${formatPlatesPerSide(plan.plates)} ${units}` : "Empty bar"}</Text>
+    </View>
+  );
+}
 
-          {/* Total weight */}
-          <Text style={styles.totalWeight}>
-            {weight}
-            <Text style={styles.totalWeightUnit}> {units}</Text>
+export function NearbyLoads({ plan, units, onSelect }: {
+  plan: PlatePlan; units: Units; onSelect: (weight: number) => void;
+}) {
+  return (
+    <View style={styles.choices}>
+      {[plan.lower, plan.higher].map((value, i) => value === null ? null : (
+        <Pressable key={i} style={styles.choice} accessibilityRole="button"
+          accessibilityLabel={`Use ${value} ${units}`} onPress={() => onSelect(value)}>
+          <Text style={styles.choiceText} numberOfLines={1} adjustsFontSizeToFit>
+            {value} {units}
           </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
 
-          {/* Bar weight info */}
-          <Text style={styles.barInfo}>
-            Bar: {barWeight} {units}
-          </Text>
+// Keep one-tap alternatives beside the weight, before the set is logged.
+export function PlateWarning({ weight, plan, units, onSelect }: Omit<Props, "onClose"> & { plan: PlatePlan }) {
+  return (
+    <View style={styles.warning}>
+      <Text style={styles.warningText} accessibilityLiveRegion="polite">{weight} {units} unavailable</Text>
+      <NearbyLoads plan={plan} units={units} onSelect={onSelect} />
+    </View>
+  );
+}
 
-          {error ? (
-            <View style={styles.errorContainer}>
-              <Text style={styles.errorText}>{error}</Text>
-            </View>
-          ) : (
-            <>
-              {/* Per side label */}
-              <View style={styles.perSideHeader}>
-                <Text style={styles.perSideLabel}>PER SIDE</Text>
-                <Text style={styles.perSideWeight}>
-                  {perSideWeight}
-                  <Text style={styles.perSideUnit}> {units}</Text>
-                </Text>
-              </View>
-
-              {/* Barbell diagram */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.barbellContainer}
-              >
-                {/* Bar end */}
-                <View style={styles.barEnd} />
-
-                {/* Plates */}
-                {plates.map((plate, index) => (
-                  <View
-                    key={index}
-                    style={[
-                      styles.plate,
-                      {
-                        backgroundColor: plate.color,
-                        height: plate.height,
-                        width: plate.width,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.plateLabel,
-                        {
-                          color:
-                            plate.color === "#F2F0EB" ||
-                            plate.color === "#8A897F"
-                              ? colors.bg
-                              : colors.text,
-                          fontSize: plate.width < 22 ? 7 : 9,
-                        },
-                      ]}
-                    >
-                      {plate.weight}
-                    </Text>
-                  </View>
+export function PlateCalculator({ weight, units, onSelect, onClose }: Props) {
+  const { rack, calculate } = usePlates(units);
+  const [preview, setPreview] = useState(weight);
+  const [editing, setEditing] = useState(false);
+  const plan = calculate(preview);
+  if (editing) return <RackEditor units={units} onClose={() => setEditing(false)} />;
+  return (
+    <GymSheet title="Plates" label="PLATE CALCULATOR" onClose={onClose}>
+      <GymReady>
+        <View style={ui.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.total} numberOfLines={1} adjustsFontSizeToFit>
+              {preview} <Text style={styles.unit}>{units}</Text>
+            </Text>
+            <Text style={ui.detail}>{rack.bar} {units} bar included</Text>
+          </View>
+          <Pressable onPress={() => setEditing(true)} accessibilityRole="button"
+            accessibilityLabel="Edit gym plates" style={ui.secondary}>
+            <Text style={ui.link}>GYM PLATES ›</Text>
+          </Pressable>
+        </View>
+        {plan.available ? (
+          <>
+            <PlateDiagram plan={plan} units={units} side={Number(((preview - rack.bar) / 2).toFixed(2))} />
+            {(plan.lower !== null || plan.higher !== null) && (
+              <View style={ui.row}>
+                {[plan.lower, plan.higher].map((load, i) => load === null ? null : (
+                  <Pressable key={i} accessibilityRole="button" style={[ui.secondary, { flex: 1 }]}
+                    accessibilityLabel={`Preview ${load} ${units}`} onPress={() => setPreview(load)}>
+                    <Text style={ui.link}>{i ? "+" : "−"} {Math.abs(Number((load - preview).toFixed(2)))} {units}</Text>
+                  </Pressable>
                 ))}
-
-                {/* Bar shaft */}
-                <View style={styles.barShaft} />
-              </ScrollView>
-
-              {/* Plate summary list */}
-              <View style={styles.summaryList}>
-                {(() => {
-                  // Aggregate consecutive equal weights in greedy loading order
-                  // so the summary list matches the barbell diagram above it
-                  // (Object.entries would re-sort numeric keys ascending).
-                  const groups: { weight: number; count: number }[] = [];
-                  for (const p of plates) {
-                    const last = groups[groups.length - 1];
-                    if (last && last.weight === p.weight) {
-                      last.count++;
-                    } else {
-                      groups.push({ weight: p.weight, count: 1 });
-                    }
-                  }
-                  return groups.map(({ weight, count }) => (
-                    <View key={weight} style={styles.summaryRow}>
-                      <View
-                        style={[
-                          styles.summaryDot,
-                          {
-                            backgroundColor:
-                              (units === "kg"
-                                ? KG_PLATE_COLORS
-                                : LB_PLATE_COLORS)[weight] ??
-                              colors.textTertiary,
-                          },
-                        ]}
-                      />
-                      <Text style={styles.summaryText}>
-                        {weight} {units}
-                      </Text>
-                      <Text style={styles.summaryCount}>x{count}</Text>
-                    </View>
-                  ));
-                })()}
               </View>
-            </>
-          )}
-        </TouchableOpacity>
-      </TouchableOpacity>
-    </Modal>
+            )}
+            <Pressable onPress={() => onSelect(preview)} accessibilityRole="button" style={ui.primary}>
+              <Text style={ui.action}>USE {preview} {units.toUpperCase()}</Text>
+            </Pressable>
+          </>
+        ) : (
+          <>
+            <Text style={ui.error}>{plan.error}. Choose a nearby weight for this workout.</Text>
+            <NearbyLoads plan={plan} units={units} onSelect={onSelect} />
+          </>
+        )}
+      </GymReady>
+    </GymSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: spacing.xl,
-  },
-  card: {
-    backgroundColor: colors.surfaceElevated,
-    borderRadius: 0,
-    padding: spacing.lg,
-    width: "100%",
-    maxWidth: 340,
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: spacing.md,
-  },
-  title: {
-    color: colors.textSecondary,
-    ...typography.caption,
-  },
-  totalWeight: {
-    color: colors.text,
-    fontFamily: fonts.display,
-    fontSize: 48,
-    lineHeight: 58,
-    textAlign: "center",
-  },
-  totalWeightUnit: {
-    fontFamily: fonts.display,
-    fontSize: 24,
-    color: colors.textTertiary,
-  },
-  barInfo: {
-    color: colors.textTertiary,
-    ...typography.micro,
-    textAlign: "center",
-    marginBottom: spacing.lg,
-  },
-  errorContainer: {
-    alignItems: "center",
-    paddingVertical: spacing.xl,
-  },
-  errorText: {
-    color: colors.textSecondary,
-    ...typography.body,
-  },
-  perSideHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "baseline",
-    marginBottom: spacing.md,
-  },
-  perSideLabel: {
-    color: colors.textSecondary,
-    ...typography.caption,
-  },
-  perSideWeight: {
-    color: colors.accent,
-    fontFamily: fonts.display,
-    fontSize: 24,
-  },
-  perSideUnit: {
-    fontFamily: fonts.display,
-    fontSize: 14,
-    color: colors.textTertiary,
-  },
-  barbellContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.sm,
-  },
-  barEnd: {
-    width: 8,
-    height: 16,
-    backgroundColor: colors.textTertiary,
-    borderTopLeftRadius: 0,
-    borderBottomLeftRadius: 0,
-  },
-  plate: {
-    borderRadius: 0,
-    marginLeft: 2,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  plateLabel: {
-    fontFamily: fonts.medium,
-    textAlign: "center",
-  },
-  barShaft: {
-    height: 6,
-    width: 60,
-    backgroundColor: colors.textTertiary,
-    borderTopRightRadius: 0,
-    borderBottomRightRadius: 0,
-    marginLeft: 2,
-  },
-  summaryList: {
-    marginTop: spacing.md,
-    gap: spacing.xs,
-  },
-  summaryRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  summaryDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 0,
-  },
-  summaryText: {
-    color: colors.textSecondary,
-    ...typography.body,
-    flex: 1,
-  },
-  summaryCount: {
-    color: colors.text,
-    ...typography.bodyBold,
-  },
+  warning: { flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center", marginTop: 4 },
+  warningText: { color: colors.pr, fontFamily: fonts.semiBold, fontSize: 14, flexGrow: 1 },
+  choices: { flexDirection: "row", flexGrow: 1, gap: 6 },
+  choice: { flex: 1, minWidth: 74, minHeight: 44, paddingHorizontal: 5, alignItems: "center",
+    justifyContent: "center", borderWidth: 1, borderColor: colors.pr, backgroundColor: colors.prGlow },
+  choiceText: { fontFamily: fonts.monoBold, color: colors.pr, fontSize: 13 },
+  total: { color: colors.text, fontFamily: fonts.display, fontSize: 42, lineHeight: 54 },
+  unit: { fontSize: 22, color: "#B9B4AA" },
+  diagram: { backgroundColor: colors.surfaceElevated, padding: 14 },
+  bar: { flexGrow: 1, minHeight: 122, alignItems: "center" },
+  handle: { height: 9, width: 44, backgroundColor: "#AAA399" },
+  collar: { height: 38, width: 9, backgroundColor: colors.text, marginRight: 2 },
+  plate: { justifyContent: "center", minWidth: 29, paddingHorizontal: 3, marginRight: 2 },
+  plateText: { fontFamily: fonts.monoBold, fontSize: 11, color: colors.bg, textAlign: "center" },
+  sleeve: { flex: 1, minWidth: 32, height: 16, backgroundColor: "#B9B4AA" },
 });

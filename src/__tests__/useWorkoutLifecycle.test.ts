@@ -273,3 +273,87 @@ describe("the receipt after saving", () => {
     expect(workouts$.get()["test-uuid"].exercises[0].sets.filter((s: SetLog) => s.is_pr)).toHaveLength(1);
   });
 });
+
+describe("temporary exercise changes", () => {
+  beforeEach(seed);
+  const swap = { key: "swap_db_deadlift_4", weight: 100 };
+  const set = { ...goodSet, is_pr: true, reps: 4, weight: 255 };
+
+  it("rejects stale taps, resumes after a restart, keeps separate records and restores the plan", () => {
+    const r = renderWorkout().current;
+    const original = weights$.get();
+    r.startWorkout();
+    expect(r.swapExercise(0, "deadlift_4", swap)).toBe(true);
+    expect(r.logSet(0, set, 0, "deadlift_4")).toBe(false);
+    expect(r.swapExercise(0, "deadlift_4", swap)).toBe(false);
+    expect(r.logSet(0, set, 0, swap.key)).toBe(true);
+    const resumed = renderWorkout().current;
+    expect(resumed.logSet(0, set, 1, swap.key)).toBe(true);
+    expect(resumed.undoLastSet()).toBe(true);
+    for (let i = 1; i < 4; i++) expect(resumed.logSet(0, set, i, swap.key)).toBe(true);
+    expect(resumed.swapExercise(0, swap.key, { key: "deadlift_4" })).toBe(false);
+    expect(resumed.logSet(0, set, 4, swap.key)).toBe(false);
+    expect(resumed.finishWorkout()?.wins).toEqual([]);
+    expect(weights$.get()).toEqual(original);
+    const saved = workouts$.get()["test-uuid"].exercises[0];
+    expect(saved.key).toBe(swap.key);
+    expect(saved.replaces).toBe("deadlift_4");
+    expect(saved.sets).toEqual(Array(4).fill({ ...set, is_pr: false }));
+    expect(saved.startingWeight).toBeUndefined();
+    expect(cycle_state$.get().next_day).toBe(2);
+    cycle_state$.set({ ...cycle_state$.get(), next_day: 1, week_number: 2 });
+    resumed.startWorkout();
+    expect(current_session$.get().data.exercises[0]).toMatchObject({ key: "deadlift_4", sets: [] });
+    expect(weights$.get()).toEqual(original);
+  });
+
+  it("preserves a logged original on early finish before a replacement has any sets", () => {
+    const r = renderWorkout().current;
+    r.startWorkout();
+    r.logSet(0, set);
+    r.swapExercise(0, "deadlift_4", swap);
+    expect(r.undoLastSet()).toBe(false);
+    expect(renderWorkout().current.finishWorkout()?.wins).toEqual([]);
+    const saved = workouts$.get()["test-uuid"].exercises;
+    expect(saved[0]).toMatchObject({ key: "deadlift_4", sets: [{ ...set, is_pr: false }] });
+    expect(JSON.stringify(saved)).not.toContain(swap.key);
+    expect(weights$.get().deadlift_4.pr_status).toBe("pending");
+  });
+
+  it("rolls a failed original back on discard even after a swap, restart and logged substitute", () => {
+    const r = renderWorkout().current;
+    r.startWorkout();
+    r.logSet(0, prFailSet);
+    r.failPr("deadlift_4");
+    r.swapExercise(0, "deadlift_4", swap);
+    r.logSet(0, set);
+    renderWorkout().current.discardWorkout();
+    expect(current_session$.get()).toBeNull();
+    expect(workouts$.get()).toEqual({});
+    expect(weights$.get().deadlift_4.pr_status).toBe("pending");
+    expect(cycle_state$.get().next_day).toBe(1);
+  });
+
+  it("never changes the cycle for an empty swapped workout", () => {
+    const r = renderWorkout().current;
+    r.startWorkout();
+    r.swapExercise(0, "deadlift_4", swap);
+    r.finishWorkout();
+    expect(workouts$.get()).toEqual({});
+    expect(cycle_state$.get().next_day).toBe(1);
+  });
+
+  it("awards only the substitute's own best, without a new program weight", () => {
+    const r = renderWorkout().current;
+    r.startWorkout();
+    r.swapExercise(0, "deadlift_4", swap);
+    workouts$.set({ past: { user_id: "test-uid", exercises: [
+      { ...current_session$.get().data.exercises[0], sets: [{ ...set, weight: 180 }] },
+    ] } });
+    for (let i = 0; i < 4; i++) r.logSet(0, set);
+    const result = r.finishWorkout();
+    expect(result?.wins[0]).toMatchObject({ key: swap.key, weight: 255, previous: 180, kind: "best" });
+    expect(weights$.get()[swap.key]).toBeUndefined();
+    expect(weights$.get().deadlift_4.pr_status).toBe("pending");
+  });
+});

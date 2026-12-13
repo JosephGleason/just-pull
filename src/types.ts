@@ -99,6 +99,15 @@ export interface ExerciseLog {
   reps: number;
   type: ExerciseType;
   sets: SetLog[];
+  // The key stays specific to the movement performed. This reference only
+  // identifies which scheduled exercise supplied the rep and set targets.
+  replaces?: string;
+}
+
+export interface SessionExercise extends ExerciseLog {
+  // Other movements already logged in this same slot, kept once per key.
+  earlier?: ExerciseLog[];
+  startingWeight?: number;
 }
 
 export interface CurrentSessionData {
@@ -106,7 +115,7 @@ export interface CurrentSessionData {
   day: TrainingDay;
   week: WeekNumber;
   cycle: number;
-  exercises: ExerciseLog[];
+  exercises: SessionExercise[];
 }
 export interface CurrentSessionRow extends DbRow {
   data: CurrentSessionData;

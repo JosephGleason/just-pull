@@ -15,6 +15,7 @@ import { useSelector } from "@legendapp/state/react";
 import { profile$, current_session$, nutrition$ } from "../../src/lib/store";
 import { getProgramDay } from "../../src/program";
 import { weeklyReport } from "../../src/weeklyReport";
+import { earlierCount, scheduledKey } from "../../src/swaps";
 import { liftTarget } from "../../src/targets";
 import { useToday, useWorkoutHistory } from "../../src/hooks/useWorkoutHistory";
 import { computeLayoffReturn } from "../../src/layoffReturn";
@@ -86,6 +87,7 @@ export default function TodayScreen() {
   return (
     <View style={styles.container}>
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top }]}
       >
@@ -161,19 +163,30 @@ export default function TodayScreen() {
           const target = liftTarget(exercise, {
             history, cycle: cycleState, factor: layoff.factor, units, weights,
           });
-
+          const active = currentSession?.day === programDay.day
+            ? currentSession.exercises.find(item => scheduledKey(item) === exercise.key)
+            : undefined;
+          const lift = active ?? exercise;
+          const swap = active?.replaces ? active : undefined;
+          const suggestion = swap ? {
+            ...target,
+            weight: swap.sets[swap.sets.length - 1]?.weight ?? swap.startingWeight ?? null,
+            cue: `Today for ${exercise.name}`,
+            reason: `${earlierCount(swap) + swap.sets.length} of ${target.sets} sets logged. Resume to switch back. ${exercise.name} returns automatically next time.`,
+          } : target;
           return (
             <ExerciseCard
-              key={exercise.key}
-              name={exercise.name}
-              sets={target.sets}
-              reps={exercise.reps}
-              weight={target.weight ?? 0}
-              suggestion={target}
-              type={exercise.type}
-              isResting={target.sets === 0}
+              key={lift.key}
+              liftKey={lift.key}
+              name={lift.name}
+              sets={suggestion.sets}
+              reps={lift.reps}
+              weight={suggestion.weight ?? 0}
+              suggestion={suggestion}
+              type={lift.type}
+              isResting={suggestion.sets === 0}
               units={units}
-              isChinups={isChinupsKey(exercise.key)}
+              isChinups={isChinupsKey(lift.key)}
               index={idx}
             />
           );

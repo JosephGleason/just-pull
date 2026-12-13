@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from "react-nati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useSelector } from "@legendapp/state/react";
+import { scheduledName } from "../../src/swaps";
 import { useWorkoutHistory } from "../../src/hooks/useWorkoutHistory";
 import { profile$ } from "../../src/lib/store";
 import { recordCount } from "../../src/records";
@@ -57,6 +58,7 @@ export default function HistoryScreen() {
   const [currentMonth, setCurrentMonth] = useState(now.getMonth());
   const [currentYear, setCurrentYear] = useState(now.getFullYear());
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // Build a set of ISO date strings from history
   const workoutDates = useMemo<Set<string>>(() => {
@@ -81,8 +83,8 @@ export default function HistoryScreen() {
     if (!selectedDate) return null;
     const matches = history.filter((w) => w.date === selectedDate);
     if (matches.length === 0) return null;
-    return matches[matches.length - 1];
-  }, [selectedDate, history]);
+    return matches.find(w => w.id === selectedId) ?? matches[matches.length - 1];
+  }, [selectedDate, selectedId, history]);
 
   // Monthly stats
   const monthStats = useMemo(() => {
@@ -130,8 +132,9 @@ export default function HistoryScreen() {
     setSelectedDate(null);
   }
 
-  function handleSelectDate(date: string) {
-    setSelectedDate((prev) => (prev === date ? null : date));
+  function handleSelectDate(date: string, id?: string) {
+    setSelectedDate(prev => prev === date && (!id || id === selectedWorkout?.id) ? null : date);
+    setSelectedId(id ?? null);
   }
 
   function formatVolume(v: number): string {
@@ -238,8 +241,10 @@ export default function HistoryScreen() {
             (acc, ex) => acc + ex.sets.length,
             0
           );
+          const expanded = selectedWorkout?.id === workout.id;
           const hasPR = recordCount(workout) > 0;
           const liftNames = workout.exercises
+            .filter(ex => ex.sets.length)
             .map((ex) => ex.name)
             .slice(0, 3)
             .join(", ");
@@ -250,71 +255,80 @@ export default function HistoryScreen() {
             : "—";
 
           return (
-            <TouchableOpacity
-              key={workout.id}
-              style={styles.sessionRow}
-              onPress={() => handleSelectDate(workout.date)}
-              activeOpacity={0.7}
-            >
-              <View style={styles.sessionDate}>
-                <Text style={styles.sessionDateText}>
-                  {formatDateLabel(workout.date)}
-                </Text>
-              </View>
-              <View style={styles.sessionInfo}>
-                <Text style={styles.sessionDayLabel}>{dayLabel}</Text>
-                <Text style={styles.sessionDetails} numberOfLines={1}>
-                  {totalSets} sets {"·"} {duration} {"·"} {liftNames}
-                </Text>
-              </View>
-              <View style={styles.sessionRight}>
-                {hasPR && (
-                  <View style={styles.prBadge}>
-                    <Text style={styles.prBadgeText}>PR</Text>
-                  </View>
-                )}
-                <Text style={styles.chevron}>{"▸"}</Text>
-              </View>
-            </TouchableOpacity>
+            <View key={workout.id}>
+              <TouchableOpacity
+                style={styles.sessionRow}
+                onPress={() => handleSelectDate(workout.date, workout.id)}
+                accessibilityRole="button"
+                accessibilityLabel={`Open workout ${workout.date}, ${liftNames}`}
+                accessibilityState={{ expanded }}
+                activeOpacity={0.7}
+              >
+                <View style={styles.sessionDate}>
+                  <Text style={styles.sessionDateText}>
+                    {formatDateLabel(workout.date)}
+                  </Text>
+                </View>
+                <View style={styles.sessionInfo}>
+                  <Text style={styles.sessionDayLabel}>{dayLabel}</Text>
+                  <Text style={styles.sessionDetails}>
+                    {totalSets} sets {"·"} {duration} {"·"} {liftNames}
+                  </Text>
+                </View>
+                <View style={styles.sessionRight}>
+                  {hasPR && (
+                    <View style={styles.prBadge}>
+                      <Text style={styles.prBadgeText}>PR</Text>
+                    </View>
+                  )}
+                  <Text style={styles.chevron}>{expanded ? "▾" : "▸"}</Text>
+                </View>
+              </TouchableOpacity>
+              {expanded && <SessionDetail workout={workout} />}
+            </View>
           );
         })}
       </View>
 
-      {/* Session detail panel */}
-      {selectedDate !== null && selectedWorkout !== null && (
-        <View style={styles.detailPanel}>
-          <Text style={styles.detailHeader}>
-            Day {selectedWorkout.day} {"·"} Week {selectedWorkout.week} {"·"}{" "}
-            Cycle {selectedWorkout.cycle}
-          </Text>
-
-          {selectedWorkout.exercises.map((ex, ei) => (
-            <View
-              key={ei}
-              style={[
-                styles.detailExercise,
-                ei < selectedWorkout.exercises.length - 1 &&
-                  styles.detailExerciseBorder,
-              ]}
-            >
-              <Text style={styles.detailExName}>{ex.name}</Text>
-              <View style={styles.detailSets}>
-                {ex.sets.map((s, si) => (
-                  <Text key={si} style={styles.detailSetText}>
-                    {s.failed ? "✗" : ""}{s.weight}{"×"}{s.reps}
-                    {s.is_amrap ? "*" : ""}
-                    {s.is_pr ? (
-                      <Text style={styles.detailPR}> PR</Text>
-                    ) : null}
-                    {si < ex.sets.length - 1 ? "  " : ""}
-                  </Text>
-                ))}
-              </View>
-            </View>
-          ))}
-        </View>
-      )}
     </ScrollView>
+  );
+}
+
+function SessionDetail({ workout }: { workout: WorkoutLogRow }) {
+  const performed = workout.exercises.filter(ex => ex.sets.length);
+  return (
+    <View style={styles.detailPanel}>
+      <Text style={styles.detailHeader}>
+        Day {workout.day} {"·"} Week {workout.week} {"·"}{" "}
+        Cycle {workout.cycle}
+      </Text>
+
+      {performed.map((ex, ei) => (
+        <View
+          key={ei}
+          style={[
+            styles.detailExercise,
+            ei < performed.length - 1 &&
+              styles.detailExerciseBorder,
+          ]}
+        >
+          <Text style={styles.detailExName}>{ex.name}</Text>
+          {!!ex.replaces && <Text style={styles.substitute}>SWAP FOR {scheduledName(ex).toUpperCase()}</Text>}
+          <View style={styles.detailSets}>
+            {ex.sets.map((s, si) => (
+              <Text key={si} style={styles.detailSetText}>
+                {s.failed ? "✗" : ""}{s.weight}{"×"}{s.reps}
+                {s.is_amrap ? "*" : ""}
+                {s.is_pr ? (
+                  <Text style={styles.detailPR}> PR</Text>
+                ) : null}
+                {si < ex.sets.length - 1 ? "  " : ""}
+              </Text>
+            ))}
+          </View>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -452,8 +466,9 @@ const styles = StyleSheet.create({
   },
   sessionDetails: {
     fontFamily: fonts.mono,
-    fontSize: 10,
-    color: colors.textTertiary,
+    fontSize: 11,
+    lineHeight: 16,
+    color: "#B9B4AA",
     marginTop: 2,
     letterSpacing: 0.3,
   },
@@ -501,6 +516,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.hairlineSoft,
   },
+  substitute: { color: colors.accentHot, fontFamily: fonts.mono, fontSize: 11, marginBottom: 4 },
   detailExName: {
     fontFamily: fonts.semiBold,
     fontSize: 14,
@@ -514,7 +530,7 @@ const styles = StyleSheet.create({
   detailSetText: {
     fontFamily: fonts.mono,
     fontSize: 12,
-    color: colors.textSecondary,
+    color: "#B9B4AA",
   },
   detailPR: {
     color: colors.pr,

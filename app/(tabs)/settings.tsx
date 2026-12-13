@@ -17,6 +17,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSelector } from "@legendapp/state/react";
 import { profile$, cycle_state$, weights$, increments$, nutrition$, body_log$, workouts$, current_session$, clearLocalStores } from "../../src/lib/store";
+import { RackEditor } from "../../src/components/RackEditor";
+import { useGym } from "../../src/hooks/useGym";
 import { signOut, auth$ } from "../../src/lib/auth";
 import { supabase } from "../../src/lib/supabase";
 import { ALL_EXERCISE_KEYS } from "../../src/program";
@@ -342,6 +344,7 @@ function BodyLogModal({
 // --- main screen -------------------------------------------------------------
 
 export default function SettingsScreen() {
+  const { gym, status: gymStatus, store: gymStore } = useGym();
   const insets = useSafeAreaInsets();
   const profile = useSelector(profile$) as ProfileRow | undefined;
   const cycleState = (useSelector(cycle_state$) ?? null) as CycleStateInput | null;
@@ -375,6 +378,7 @@ export default function SettingsScreen() {
 
   // -- body log modal state --
   const [bodyLogModalVisible, setBodyLogModalVisible] = useState(false);
+  const [showRack, setShowRack] = useState(false);
   const [showWeightsModal, setShowWeightsModal] = useState(false);
   const [showNutritionModal, setShowNutritionModal] = useState(false);
   const [lastSavedBodyLog, setLastSavedBodyLog] = useState<{ weight: number; body_fat_percent: number } | null>(null);
@@ -612,13 +616,19 @@ export default function SettingsScreen() {
   // Data export
   async function handleExport() {
     try {
+      if (gymStatus !== "ready") await gymStore.load();
+      const preferences = gymStore.getSnapshot();
       const data = {
+        ...(preferences.status === "ready"
+          ? { gym: preferences.gym }
+          : { gym_export_error: "Could not read gym settings on this device." }),
         profile: profile$.get(),
         nutrition: nutrition$.get(),
         cycle_state: cycle_state$.get(),
         weights: weights$.get(),
         increments: increments$.get(),
         workouts: workouts$.get(),
+        current_session: current_session$.get()?.data ?? null,
         body_log: body_log$.get(),
       };
       const json = JSON.stringify(data, null, 2);
@@ -650,6 +660,7 @@ export default function SettingsScreen() {
             return;
           }
           await supabase.from("profiles").update({ onboarding_complete: false }).eq("id", uid);
+          await gymStore.clear();
         }
         // Sign out first so auth$.uid is null and the sync gate is closed
         // before we reset the in-memory observables (otherwise resetting the
@@ -754,6 +765,12 @@ export default function SettingsScreen() {
         {/* ── PROGRAM ── */}
         <SectionHeader title="PROGRAM" />
         <View>
+          <SettingsRow
+            label="GYM PLATES"
+            value={gymStatus === "ready" ? `${gym.racks[safeProfile.units].bar} ${safeProfile.units.toUpperCase()} BAR ›` : "OPEN ›"}
+            onPress={() => setShowRack(true)}
+          />
+          {showRack && <RackEditor units={safeProfile.units} onClose={() => setShowRack(false)} />}
           <SettingsRow
             label="CURRENT CYCLE"
             value={`${safeCycleState.cycle_number} · WK ${safeCycleState.week_number}/${totalWeeks}`}

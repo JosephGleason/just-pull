@@ -1,3 +1,5 @@
+import type { PlateCalculatorFn } from "../utils/plates";
+
 export interface WarmupSet {
   weight: number;
   reps: number;
@@ -6,7 +8,8 @@ export interface WarmupSet {
 
 export function generateWarmupSets(
   workingWeight: number,
-  barWeight: number
+  barWeight: number,
+  calculate?: PlateCalculatorFn
 ): WarmupSet[] {
   if (workingWeight <= barWeight) return [];
 
@@ -28,7 +31,18 @@ export function generateWarmupSets(
   ];
 
   for (const step of steps) {
-    const weight = Math.round((workingWeight * step.pct) / 5) * 5;
+    const target = workingWeight * step.pct;
+    let weight = Math.round(target / 5) * 5;
+    if (calculate) {
+      const plan = calculate(target);
+      if (plan.available) weight = target;
+      else {
+        const { lower, higher } = plan;
+        const useHigher = higher !== null && higher < workingWeight &&
+          (lower === null || higher - target < target - lower);
+        weight = useHigher ? higher : lower ?? barWeight;
+      }
+    }
     if (weight > lastWeight && weight < workingWeight) {
       warmups.push({ weight, reps: step.reps, label: step.label });
       lastWeight = weight;

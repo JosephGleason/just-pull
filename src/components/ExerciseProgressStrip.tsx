@@ -1,10 +1,11 @@
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
-import { ExerciseLog } from "../types";
+import { variation } from "../swaps";
+import { SessionExercise } from "../types";
 import { colors, fonts } from "../theme";
 
 interface ExerciseProgressStripProps {
-  exercises: ExerciseLog[];
+  exercises: SessionExercise[];
   targets: number[];
   currentIndex: number;
   onNavigateTo: (index: number) => void;
@@ -28,8 +29,10 @@ export function ExerciseProgressStrip({
     <View style={styles.container}>
       {exercises.map((ex, index) => {
         const selected = index === currentIndex;
-        const logged = ex.sets.length;
-        const target = targets[index];
+        const earlier = ex.earlier?.flatMap(movement => movement.sets) ?? [];
+        const allSets = [...earlier, ...ex.sets];
+        const logged = allSets.length;
+        const target = targets[index] + earlier.length;
         const done = target > 0 && logged >= target;
         return (
           <TouchableOpacity
@@ -47,7 +50,7 @@ export function ExerciseProgressStrip({
               numberOfLines={1}
               adjustsFontSizeToFit
             >
-              {(shortNames[ex.name] ?? ex.name).toUpperCase()}
+              {(variation(ex)?.short ?? shortNames[ex.name] ?? ex.name).toUpperCase()}
             </Text>
             <Text style={[styles.count, done && styles.done, selected && styles.dark]}>
               {done ? "✓ " : ""}
@@ -61,7 +64,7 @@ export function ExerciseProgressStrip({
                     styles.segment,
                     selected && styles.unfilled,
                     i < logged && (selected ? styles.recorded : styles.filled),
-                    ex.sets[i]?.failed && styles.missed,
+                    allSets[i]?.failed && styles.missed,
                   ]}
                 />
               ))}

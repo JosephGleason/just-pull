@@ -2,9 +2,11 @@ import React, { useState } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { ExerciseType } from "../types";
 import type { LiftTarget } from "../targets";
+import { PinnedNote, SetupNote } from "./SetupNote";
 import { colors, fonts } from "../theme";
 
 interface ExerciseCardProps {
+  liftKey: string;
   name: string;
   sets: number;
   reps: number;
@@ -20,6 +22,7 @@ interface ExerciseCardProps {
 }
 
 export function ExerciseCard({
+  liftKey,
   name,
   sets,
   reps,
@@ -84,7 +87,7 @@ export function ExerciseCard({
           </>
         ) : (
           <>
-            <Text style={styles.name} numberOfLines={1}>{name}</Text>
+            <Text style={styles.name} numberOfLines={2}>{name}</Text>
             <Text style={styles.scheme}>{scheme}</Text>
             {suggestion && (
               <Text style={styles.cue}>{suggestion.cue} {expanded ? "−" : "›"}</Text>
@@ -100,16 +103,20 @@ export function ExerciseCard({
   );
   if (!suggestion) return row;
   return (
-    <Pressable onPress={() => setExpanded(!expanded)}
-      accessibilityRole="button" accessibilityState={{ expanded }}
-      accessibilityHint="Shows the reason for this target">
-      {row}
+    <View>
+      <Pressable onPress={() => setExpanded(!expanded)}
+        accessibilityRole="button" accessibilityState={{ expanded }}
+        accessibilityHint="Shows the target reason and setup note controls">
+        {row}
+      </Pressable>
+      <PinnedNote lift={{ key: liftKey, name }} />
       {expanded && (
         <View style={styles.explanation}>
           <Text style={styles.reason}>{suggestion.reason}</Text>
+          <SetupNote inline lift={{ key: liftKey, name }} />
         </View>
       )}
-    </Pressable>
+    </View>
   );
 }
 
