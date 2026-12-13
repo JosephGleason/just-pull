@@ -17,6 +17,7 @@ import { getTargetWeight } from "../../src/hooks/useWorkout";
 import { computeLayoffReturn } from "../../src/layoffReturn";
 import { calculateNutrition } from "../../src/hooks/useNutrition";
 import { ExerciseCard } from "../../src/components/ExerciseCard";
+import { BackupStatus } from "../../src/components/BackupStatus";
 import { NutritionCard } from "../../src/components/NutritionCard";
 import { ProfileRow, CycleStateInput, ExerciseWeightInput, NutritionInput, CurrentSessionData, CurrentSessionRow, WorkoutLogRow } from "../../src/types";
 import { colors, fonts, spacing } from "../../src/theme";
@@ -183,6 +184,8 @@ export default function TodayScreen() {
 
         {/* HAIRLINE DIVIDER */}
         <View style={styles.hairline} />
+
+        <BackupStatus />
 
         {/* EXERCISE LIST */}
         {programDay.exercises.map((exercise, idx) => {
