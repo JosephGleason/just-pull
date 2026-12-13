@@ -12,8 +12,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useWorkout, getTargetWeight } from "../src/hooks/useWorkout";
 import { useTimer } from "../src/hooks/useTimer";
+import { useTrainingCycle, useExerciseWeights } from "../src/hooks/useTrainingPlan";
 import { useSelector } from "@legendapp/state/react";
-import { profile$, cycle_state$, weights$, current_session$ } from "../src/lib/store";
+import { profile$, current_session$ } from "../src/lib/store";
 import {
   completedExercises,
   getSetTargets,
@@ -32,10 +33,8 @@ import { celebrateSave } from "../src/components/RecordCelebration";
 import { WorkoutSummary } from "../src/components/WorkoutSummary";
 import {
   SetLog,
-  ExerciseWeightInput,
   CurrentSessionData,
   CurrentSessionRow,
-  CycleStateInput,
   ProfileRow,
 } from "../src/types";
 import { generateWarmupSets } from "../src/hooks/useWarmup";
@@ -46,8 +45,8 @@ export default function WorkoutScreen() {
   const insets = useSafeAreaInsets();
   const sessionRow = useSelector(current_session$) as CurrentSessionRow | null;
   const currentSession: CurrentSessionData | null = sessionRow?.data ?? null;
-  const cycleState = (useSelector(cycle_state$) ?? null) as CycleStateInput | null;
-  const weights = (useSelector(weights$) ?? {}) as Record<string, ExerciseWeightInput>;
+  const cycleState = useTrainingCycle();
+  const weights = useExerciseWeights();
   const profile = useSelector(profile$) as ProfileRow | undefined;
   const history = useWorkoutHistory();
   const today = useToday();

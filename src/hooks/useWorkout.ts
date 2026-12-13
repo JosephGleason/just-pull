@@ -5,12 +5,13 @@ import { batch } from "@legendapp/state";
 import { CurrentSessionData, ExerciseLog, SetLog, WorkoutLogInput, ProgramExercise, ExerciseWeightInput, CycleStateInput } from "../types";
 import { getProgramDay, getSetsForWeek } from "../program";
 import { completedExercises, getSetTargets } from "../workoutProgress";
-export { getTargetWeight } from "../targets";
 import { advanceCycleState, resetPrsForNewCycle } from "./useCycleState";
 import { weights$, cycle_state$, current_session$, increments$, workouts$ } from "../lib/store";
 import { workoutRecords } from "../records";
 import { localDay } from "../utils/date";
 import { auth$ } from "../lib/auth";
+
+export { getTargetWeight } from "../targets";
 
 export function getTargetSets(
   exerciseKey: string,

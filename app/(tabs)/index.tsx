@@ -10,8 +10,9 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
+import { useTrainingCycle, useExerciseWeights } from "../../src/hooks/useTrainingPlan";
 import { useSelector } from "@legendapp/state/react";
-import { profile$, cycle_state$, weights$, current_session$, nutrition$ } from "../../src/lib/store";
+import { profile$, current_session$, nutrition$ } from "../../src/lib/store";
 import { getProgramDay } from "../../src/program";
 import { weeklyReport } from "../../src/weeklyReport";
 import { liftTarget } from "../../src/targets";
@@ -22,7 +23,7 @@ import { ExerciseCard } from "../../src/components/ExerciseCard";
 import { RecordCelebration, dismissCelebration } from "../../src/components/RecordCelebration";
 import { BackupStatus } from "../../src/components/BackupStatus";
 import { NutritionCard } from "../../src/components/NutritionCard";
-import { ProfileRow, CycleStateInput, ExerciseWeightInput, NutritionInput, CurrentSessionData, CurrentSessionRow } from "../../src/types";
+import { Units, NutritionInput, CurrentSessionData } from "../../src/types";
 import { colors, fonts, spacing } from "../../src/theme";
 import { MS_PER_DAY, toDate } from "../../src/utils/date";
 
@@ -33,12 +34,11 @@ function isChinupsKey(key: string) {
 export default function TodayScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const profile = useSelector(profile$) as ProfileRow | undefined;
-  const cycleState = (useSelector(cycle_state$) ?? null) as CycleStateInput | null;
-  const weights = (useSelector(weights$) ?? {}) as Record<string, ExerciseWeightInput>;
-  const sessionRow = useSelector(current_session$) as CurrentSessionRow | null;
-  const currentSession: CurrentSessionData | null = sessionRow?.data ?? null;
-  const nutritionData = (useSelector(nutrition$) ?? null) as NutritionInput | null;
+  const units = useSelector(profile$.units) as Units | undefined;
+  const cycleState = useTrainingCycle();
+  const weights = useExerciseWeights();
+  const currentSession = useSelector(current_session$.data) as CurrentSessionData | undefined;
+  const nutritionData = useSelector(() => ({ ...nutrition$.get() })) as NutritionInput;
   const history = useWorkoutHistory();
   const today = useToday();
   const [showProgramInfo, setShowProgramInfo] = useState(false);
@@ -55,7 +55,7 @@ export default function TodayScreen() {
   const rampWeeks = layoff.severity === "extended" ? 4 : 3;
   const layoffPct = Math.round(layoff.factor * 100);
   const report = useMemo(() => weeklyReport(history, today), [history, today]);
-  const isLoading = !profile;
+  const isLoading = !units;
 
   if (isLoading) {
     return (
@@ -67,7 +67,7 @@ export default function TodayScreen() {
 
   const programDay = cycleState ? getProgramDay(cycleState.next_day) : null;
 
-  if (!cycleState || !profile || !programDay) {
+  if (!cycleState || !units || !programDay) {
     return (
       <View style={styles.centered}>
         <Text style={styles.emptyText}>
@@ -77,10 +77,7 @@ export default function TodayScreen() {
     );
   }
 
-  const nutritionTargets =
-    nutritionData
-      ? calculateNutrition(nutritionData, profile.units)
-      : null;
+  const nutritionTargets = nutritionData.weight ? calculateNutrition(nutritionData, units) : null;
 
   const totalWeeks = 3;
   const exerciseCount = programDay.exercises.length;
@@ -92,7 +89,7 @@ export default function TodayScreen() {
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top }]}
       >
-        <RecordCelebration latestId={history[history.length - 1]?.id} units={profile.units} />
+        <RecordCelebration latestId={history[history.length - 1]?.id} units={units} />
 
         {/* RETURN-FROM-LAYOFF EASING (weight reduction, auto-ramps back) */}
         {layoff.active && !deloadDismissed && (
@@ -162,7 +159,7 @@ export default function TodayScreen() {
         {/* EXERCISE LIST */}
         {programDay.exercises.map((exercise, idx) => {
           const target = liftTarget(exercise, {
-            history, cycle: cycleState, factor: layoff.factor, units: profile.units, weights,
+            history, cycle: cycleState, factor: layoff.factor, units, weights,
           });
 
           return (
@@ -175,7 +172,7 @@ export default function TodayScreen() {
               suggestion={target}
               type={exercise.type}
               isResting={target.sets === 0}
-              units={profile.units}
+              units={units}
               isChinups={isChinupsKey(exercise.key)}
               index={idx}
             />
@@ -183,7 +180,9 @@ export default function TodayScreen() {
         })}
 
         {/* NUTRITION CARD */}
-        {nutritionTargets && <NutritionCard targets={nutritionTargets} />}
+        {nutritionTargets && Object.values(nutritionTargets).every(Number.isFinite) && (
+          <NutritionCard targets={nutritionTargets} />
+        )}
 
         <Pressable style={styles.glanceRow} accessibilityRole="button"
           accessibilityLabel="Open weekly report"

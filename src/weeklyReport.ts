@@ -47,13 +47,15 @@ export function weeklyReport(history: WorkoutLogInput[], today: string, weeksAgo
   const end = shiftDay(start, 6);
   const through = offset > 0 ? end : today;
   const current = totals(history, start, through);
-  const previous = totals(history, shiftDay(start, -7), shiftDay(through, -7));
+  const priorStart = shiftDay(start, -7);
+  const priorThrough = shiftDay(through, -7);
+  const previous = totals(history, priorStart, priorThrough);
   const strength = [...current.best.values()].map(lift => {
     const prior = previous.best.get(lift.key);
     return { ...lift, delta: prior ? Number((lift.weight - prior.weight).toFixed(2)) : null };
   });
   return {
-    start, end, through, current, previous, strength,
+    start, end, through, priorStart, priorThrough, current, previous, strength,
     goal: DAY_SEQUENCE.length,
     canGoBack: history.some(w => w.date < start && w.exercises.some(ex => ex.sets.length)),
     days: Array.from({ length: 7 }, (_, i) => {

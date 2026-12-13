@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { useIsFocused } from "@react-navigation/native";
 import { syncState } from "@legendapp/state";
@@ -18,6 +18,7 @@ function useWorkoutBackup() {
   const [active, setActive] = useState(AppState.currentState !== "background");
   const [attempt, setAttempt] = useState(0);
   const [check, setCheck] = useState<Check>();
+  const confirmed = useRef<Check | null>(null);
   useEffect(() => {
     const sub = AppState.addEventListener("change", state => setActive(state === "active"));
     return () => sub.remove();
@@ -43,8 +44,11 @@ function useWorkoutBackup() {
   });
   useEffect(() => {
     if (!key) return;
-    if (check?.key === key && check.result && isVerified(check.result)
-        && Date.now() - check.time < 5 * 60_000) return;
+    const recent = confirmed.current;
+    if (recent?.key === key && Date.now() - recent.time < 5 * 60_000) return;
+    confirmed.current = null;
+    setCheck(undefined);
+    const snapshotKey = key;
     const snapshot: BackupSnapshot = JSON.parse(key);
     let stopped = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
@@ -56,8 +60,11 @@ function useWorkoutBackup() {
       function finish(result: BackupResult | null) {
         if (stopped || request.signal.aborted) return;
         clearTimeout(deadline);
-        setCheck({ key: key!, result, time: Date.now() });
-        if (retries < 2 && (!result || !isVerified(result))) {
+        const completed = { key: snapshotKey, result, time: Date.now() };
+        setCheck(completed);
+        if (result && isVerified(result)) {
+          confirmed.current = completed;
+        } else if (retries < 2 && (!result || result.total || result.active !== "none")) {
           retry = setTimeout(() => run(retries + 1), retries ? 30_000 : 5_000);
         }
       }
@@ -76,11 +83,15 @@ function useWorkoutBackup() {
       clearTimeout(deadline);
       controller?.abort();
     };
-  }, [key, attempt]); // The completed check is a cache, not a reason to start another request.
+  }, [key, attempt]);
 
   return {
     check: check?.key === key ? check : undefined,
-    refresh: () => { setCheck(undefined); setAttempt(n => n + 1); },
+    refresh: () => {
+      confirmed.current = null;
+      setCheck(undefined);
+      setAttempt(n => n + 1);
+    },
   };
 }
 
@@ -95,15 +106,15 @@ export function BackupStatus() {
     : empty ? "No workouts to back up"
     : !result ? "Backup unconfirmed"
     : !verified ? "Waiting for backup"
-    : result.active === "matched" ? "Workouts & session backed up"
+    : result.active === "matched" ? (count ? "Workouts & session backed up" : "Open session backed up")
     : `${count} workout${count === 1 ? "" : "s"} backed up`;
   const tint = verified ? colors.green : empty || !check ? colors.textSecondary : colors.pr;
   const detail = !check ? "Comparing your workouts with your cloud account."
     : empty ? "Your first workout will appear here once you log it."
     : !result ? "Couldn’t reach or verify your cloud copy. Check your connection and try again."
     : [
-        `${result.matched} of ${result.total} saved workouts match the cloud.`,
-        result.active === "matched" ? "Your open session matches too." :
+        count ? `${result.matched} of ${count} saved workout${count === 1 ? " matches" : "s match"} the cloud.` : "",
+        result.active === "matched" ? "Your open session matches the cloud." :
           result.active === "missing" ? "Your open session hasn’t matched yet." : "",
         verified ? "Checked at " + new Date(check.time).toLocaleTimeString([], {
           hour: "numeric", minute: "2-digit",
@@ -139,7 +150,7 @@ const styles = StyleSheet.create({
   panel: { borderBottomWidth: 1, borderColor: colors.hairline },
   row: { minHeight: 46, flexDirection: "row", paddingHorizontal: 20, alignItems: "center", gap: 10 },
   pressed: { backgroundColor: colors.surfaceElevated },
-  light: { width: 7, height: 7, borderRadius: 4 },
+  light: { width: 7, height: 7 },
   label: { flex: 1, fontFamily: fonts.monoMedium, fontSize: 12 },
   toggle: { fontFamily: fonts.mono, fontSize: 18, color: colors.textSecondary },
   detail: { paddingHorizontal: 20, paddingBottom: 6, gap: 4 },

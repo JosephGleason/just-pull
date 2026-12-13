@@ -22,7 +22,7 @@ export function WeeklyReport() {
   const units = useSelector(profile$.units) ?? "lb";
   const [offset, setOffset] = useState(0);
   const report = useMemo(() => weeklyReport(history, today, offset), [history, today, offset]);
-  const { current, previous, start, end, through, strength } = report;
+  const { current, previous, start, end, priorStart, priorThrough, strength } = report;
   const data = current.sessions > 0;
   const compare = data && previous.sessions > 0;
   const matched = strength.filter(s => s.delta !== null);
@@ -77,8 +77,8 @@ export function WeeklyReport() {
         <Text style={styles.caption}>
           {!data ? (offset ? "No workouts logged this week." : "Save a workout to see your weekly totals.")
             : !compare ? "No workouts in the same period last week. This is your baseline."
-            : through < end ? `Compared with last week through ${weekdays[report.days.findIndex(d => d.date === through)]}.`
-            : "Compared with the previous Monday through Sunday."}
+            : priorStart === priorThrough ? `Compared with ${dateLabel(priorStart, false)}.`
+            : `Compared with ${dateLabel(priorStart, false)} – ${dateLabel(priorThrough, false)}.`}
         </Text>
       </View>
 
@@ -111,7 +111,9 @@ export function WeeklyReport() {
           <Text style={styles.subhead}>
             {!strength.length ? "No qualifying sets yet"
               : !matched.length ? "First comparison pending"
-              : `${up} of ${matched.length} ${matched.length === 1 ? "lift" : "lifts"} heavier`}
+              : matched.length === 1
+                ? (up ? "One lift up" : matched[0].delta === 0 ? "One lift held steady" : "One lift down")
+                : `${up} of ${matched.length} matched lifts up`}
           </Text>
           <Text style={styles.detail}>Heaviest successful set for each main lift at its target reps. A dash means there’s no matching set last week.</Text>
           {strength.map(lift => (

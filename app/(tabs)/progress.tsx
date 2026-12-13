@@ -9,18 +9,18 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useTrainingCycle } from "../../src/hooks/useTrainingPlan";
 import { useSelector } from "@legendapp/state/react";
 import { WeeklyReport } from "../../src/components/WeeklyReport";
 import { NextTargets } from "../../src/components/NextTargets";
 import { useWorkoutHistory } from "../../src/hooks/useWorkoutHistory";
-import { profile$, cycle_state$ } from "../../src/lib/store";
+import { profile$ } from "../../src/lib/store";
 import {
   ProgressChart,
   Sparkline,
   getGroupedChartDataPoints,
 } from "../../src/components/ProgressChart";
 import { MuscleHeatmap } from "../../src/components/MuscleHeatmap";
-import { CycleStateInput } from "../../src/types";
 import { colors, fonts, forgeStyles } from "../../src/theme";
 
 // Grouped lift definitions for the selector
@@ -63,7 +63,7 @@ export default function ProgressScreen() {
 function StrengthView() {
   const router = useRouter();
   const profile = useSelector(profile$) as { units: string } | undefined;
-  const cycleState = (useSelector(cycle_state$) ?? null) as CycleStateInput | null;
+  const cycleState = useTrainingCycle();
   const history = useWorkoutHistory();
   const { width: screenWidth } = useWindowDimensions();
   const [selectedGroupIdx, setSelectedGroupIdx] = useState(0);

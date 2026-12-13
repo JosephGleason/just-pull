@@ -1,19 +1,20 @@
 import React from "react";
 import { View, Text, StyleSheet } from "react-native";
+import { useTrainingCycle, useExerciseWeights } from "../hooks/useTrainingPlan";
 import { useSelector } from "@legendapp/state/react";
 import { useToday, useWorkoutHistory } from "../hooks/useWorkoutHistory";
 import { computeLayoffReturn } from "../layoffReturn";
-import { cycle_state$, increments$, profile$, weights$ } from "../lib/store";
+import { increments$, profile$ } from "../lib/store";
 import { upcomingTargets } from "../targets";
 import { colors, fonts, forgeStyles } from "../theme";
-import type { CycleStateInput, ExerciseWeightInput, IncrementInput, Units } from "../types";
+import type { IncrementInput, Units } from "../types";
 import { toDate } from "../utils/date";
 
 export function NextTargets() {
-  const cycle = useSelector(cycle_state$) as CycleStateInput | undefined;
+  const cycle = useTrainingCycle();
   const units = (useSelector(profile$.units) ?? "lb") as Units;
-  const weights = (useSelector(weights$) ?? {}) as Record<string, ExerciseWeightInput>;
-  const increments = (useSelector(increments$) ?? {}) as Record<string, IncrementInput>;
+  const weights = useExerciseWeights();
+  const increments = useSelector(() => ({ ...increments$.get() })) as Record<string, IncrementInput>;
   const history = useWorkoutHistory();
   const today = useToday();
   const { factor } = computeLayoffReturn(history.map(w => w.date), toDate(today));
@@ -22,7 +23,7 @@ export function NextTargets() {
   return (
     <View>
       <View style={forgeStyles.headerSlab}>
-        <Text style={forgeStyles.fLabel}>PROGRESS · NEXT FIVE DAYS</Text>
+        <Text style={forgeStyles.fLabel}>PROGRESS · NEXT FIVE WORKOUTS</Text>
         <Text style={forgeStyles.fDisplay}>
           TARGETS<Text style={forgeStyles.accentDot}>.</Text>
         </Text>

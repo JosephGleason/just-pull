@@ -4,7 +4,9 @@ import type { BackupReader } from "../workoutBackup";
 export const backupReader: BackupReader = {
   async history(uid, ids, signal) {
     const { data, error } = await supabase.from("workouts")
-      .select("id,user_id,date,day,week,cycle,completed_at,exercises,deleted")
+      // Match the store's full-row read. An optional deletion flag may be
+      // absent from older schemas; the comparison ignores server metadata.
+      .select()
       .eq("user_id", uid).in("id", ids).abortSignal(signal);
     if (error) throw error;
     return data;
