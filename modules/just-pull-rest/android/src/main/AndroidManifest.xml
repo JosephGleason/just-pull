@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+  <application>
+    <receiver android:name="app.justpull.rest.RestDismissed" android:exported="false" />
+    <activity
+      android:name="app.justpull.rest.FloatingRestActivity"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:supportsPictureInPicture="true"
+      android:resizeableActivity="true"
+      android:theme="@android:style/Theme.Material.NoActionBar"
+      android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation" />
+  </application>
+</manifest>

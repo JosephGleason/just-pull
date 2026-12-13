@@ -1,10 +1,12 @@
 import React, { useState } from "react";
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { usePhoneTimer } from "../hooks/usePhoneTimer";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, fonts } from "../theme";
 import { formatTime } from "../utils/date";
 
 interface RestTimerProps {
+  endAt: number;
   secondsLeft: number;
   totalDuration: number;
   isComplete: boolean;
@@ -17,6 +19,7 @@ interface RestTimerProps {
 }
 
 export function RestTimer({
+  endAt,
   secondsLeft,
   totalDuration,
   isComplete,
@@ -28,6 +31,7 @@ export function RestTimer({
   plates,
 }: RestTimerProps) {
   const insets = useSafeAreaInsets();
+  const phone = usePhoneTimer(endAt, totalDuration);
   const [expanded, setExpanded] = useState(false);
   const color = isComplete ? colors.green : colors.accentHot;
   const time = formatTime(secondsLeft);
@@ -64,10 +68,23 @@ export function RestTimer({
             isComplete ? "Expand rest timer, ready" : `Expand rest timer, ${time} remaining`
           }
         >
-          <Text style={[styles.label, { color }]}>{isComplete ? "READY" : "REST"}</Text>
+          {!phone?.floatTimer && (
+            <Text style={[styles.label, { color }]}>{isComplete ? "READY" : "REST"}</Text>
+          )}
           <Text style={[styles.time, { color }]}>{time}</Text>
           <Text style={styles.expandIcon}>↗</Text>
         </TouchableOpacity>
+        {phone?.floatTimer && (
+          <TouchableOpacity
+            style={styles.float}
+            accessibilityLabel="Float rest timer"
+            accessibilityHint="Keep the countdown in a movable window while using another app"
+            accessibilityRole="button"
+            onPress={phone.floatTimer}
+          >
+            <Text style={[styles.buttonText, { color }]}>FLOAT</Text>
+          </TouchableOpacity>
+        )}
         {!isComplete && adjustment(-30)}
         {!isComplete && adjustment(30)}
         <TouchableOpacity
@@ -76,7 +93,9 @@ export function RestTimer({
           accessibilityRole="button"
           accessibilityLabel={isComplete ? "Dismiss rest timer" : "Skip rest"}
         >
-          <Text style={styles.buttonText}>{isComplete ? "CLOSE" : "END REST"}</Text>
+          <Text style={styles.buttonText}>
+            {isComplete ? "CLOSE" : phone?.floatTimer ? "END" : "END REST"}
+          </Text>
         </TouchableOpacity>
       </View>
       {progressLine}
@@ -104,6 +123,30 @@ export function RestTimer({
               </Text>
               <Text style={styles.target}>OF {formatTime(totalDuration)}</Text>
               {progressLine}
+              {phone && (
+                <View style={styles.phoneActions}>
+                  {phone.floatTimer && (
+                    <TouchableOpacity
+                      style={styles.float}
+                      onPress={phone.floatTimer}
+                      accessibilityRole="button"
+                      accessibilityLabel="Float timer over other apps"
+                    >
+                      <Text style={[styles.buttonText, { color }]}>FLOAT TIMER</Text>
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity
+                    style={styles.float}
+                    onPress={phone.openSettings}
+                    accessibilityRole="button"
+                    accessibilityLabel="Rest timer notification settings"
+                  >
+                    <Text style={styles.buttonText}>
+                      {phone.notificationsBlocked ? "NOTIFICATIONS OFF ›" : "NOTIFICATIONS ›"}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
               <View style={styles.preview}>
                 <Text style={styles.label}>PROGRAM TARGET</Text>
                 <Text style={styles.exercise}>{nextExercise.toUpperCase()}</Text>
@@ -150,6 +193,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colors.surfaceElevated,
+  },
+  phoneActions: { flexDirection: "row", gap: 8, flexWrap: "wrap", marginTop: 14 },
+  float: {
+    minHeight: 44,
+    paddingHorizontal: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    borderColor: colors.hairlineStrong,
+    borderWidth: 1,
   },
   dismiss: { minWidth: 50, minHeight: 44, alignItems: "center", justifyContent: "center" },
   buttonText: { color: colors.text, fontFamily: fonts.monoBold, fontSize: 12 },

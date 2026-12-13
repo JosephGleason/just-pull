@@ -10,6 +10,7 @@ A weightlifting tracker for the **Lvysaur Intermediate Aesthetic Routine**, buil
 - Visualizes per-muscle training volume on an interactive body figure with body-fat-aware rendering
 - Computes TDEE and macro targets (Mifflin-St Jeor) based on user stats and goals
 - Includes a configurable rest timer with separate durations for compound and accessory lifts
+- Shows an [Android rest countdown](docs/android-rest-timer.md) on the lock screen and optionally in a movable window on supported devices
 
 ## Getting Started
 
@@ -19,6 +20,8 @@ npx expo start
 ```
 
 Scan the QR code with Expo Go, or press `w` for web, `i` for iOS simulator, `a` for Android emulator.
+
+The Android lock-screen and floating timer require a build that includes the local Android module. Expo Go and the web version keep the in-app timer.
 
 ## Running Tests
 

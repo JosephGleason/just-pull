@@ -91,6 +91,7 @@ export function useTimer() {
   }, [clearTimer]);
 
   return {
+    endAt: state.isRunning ? state.endAt : 0,
     secondsLeft,
     isRunning: state.isRunning,
     isComplete: state.isComplete,

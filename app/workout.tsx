@@ -373,6 +373,7 @@ export default function WorkoutScreen() {
 
       {(timer.isRunning || timer.isComplete) && (
         <RestTimer
+          endAt={timer.endAt}
           secondsLeft={timer.secondsLeft}
           totalDuration={timer.totalDuration}
           isComplete={timer.isComplete}
