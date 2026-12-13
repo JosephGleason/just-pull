@@ -10,6 +10,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSelector } from "@legendapp/state/react";
+import { WeeklyReport } from "../../src/components/WeeklyReport";
 import { NextTargets } from "../../src/components/NextTargets";
 import { useWorkoutHistory } from "../../src/hooks/useWorkoutHistory";
 import { profile$, cycle_state$ } from "../../src/lib/store";
@@ -31,7 +32,7 @@ const LIFT_GROUPS = [
   { label: "ROW", keys: ["bb_rows_4", "bb_rows_8"] },
 ] as const;
 
-const SECTIONS = ["Targets", "Strength"] as const;
+const SECTIONS = ["Week", "Targets", "Strength"] as const;
 
 export default function ProgressScreen() {
   const insets = useSafeAreaInsets();
@@ -52,7 +53,7 @@ export default function ProgressScreen() {
       </View>
       {selected === "Strength" ? <StrengthView /> : (
         <ScrollView key={selected} contentContainerStyle={{ paddingBottom: 40 }}>
-          <NextTargets />
+          {selected === "Week" ? <WeeklyReport /> : <NextTargets />}
         </ScrollView>
       )}
     </View>

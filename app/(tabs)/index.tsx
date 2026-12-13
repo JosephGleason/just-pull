@@ -13,6 +13,7 @@ import { useRouter } from "expo-router";
 import { useSelector } from "@legendapp/state/react";
 import { profile$, cycle_state$, weights$, current_session$, nutrition$ } from "../../src/lib/store";
 import { getProgramDay } from "../../src/program";
+import { weeklyReport } from "../../src/weeklyReport";
 import { liftTarget } from "../../src/targets";
 import { useToday, useWorkoutHistory } from "../../src/hooks/useWorkoutHistory";
 import { computeLayoffReturn } from "../../src/layoffReturn";
@@ -53,17 +54,7 @@ export default function TodayScreen() {
   const daysSince = lastDate ? (toDate(today).getTime() - toDate(lastDate).getTime()) / MS_PER_DAY : 0;
   const rampWeeks = layoff.severity === "extended" ? 4 : 3;
   const layoffPct = Math.round(layoff.factor * 100);
-  const weekVolume = useMemo(() => {
-    let thisWeek = 0;
-    let lastWeek = 0;
-    for (const w of history) {
-      const ago = (toDate(today).getTime() - toDate(w.date).getTime()) / MS_PER_DAY;
-      const sets = w.exercises.reduce((n, ex) => n + ex.sets.length, 0);
-      if (ago >= 0 && ago < 7) thisWeek += sets;
-      else if (ago >= 7 && ago < 14) lastWeek += sets;
-    }
-    return { thisWeek, delta: thisWeek - lastWeek };
-  }, [history, today]);
+  const report = useMemo(() => weeklyReport(history, today), [history, today]);
   const isLoading = !profile;
 
   if (isLoading) {
@@ -194,23 +185,20 @@ export default function TodayScreen() {
         {/* NUTRITION CARD */}
         {nutritionTargets && <NutritionCard targets={nutritionTargets} />}
 
-        {/* SECONDARY GLANCE — two-column stats */}
-        <View style={styles.glanceRow}>
+        <Pressable style={styles.glanceRow} accessibilityRole="button"
+          accessibilityLabel="Open weekly report"
+          onPress={() => router.navigate({ pathname: "/(tabs)/progress", params: { section: "Week" } })}>
           <View style={[styles.glanceCell, styles.glanceCellLeft]}>
-            <Text style={styles.glanceLabel}>WK VOLUME</Text>
-            <Text style={styles.glanceNum}>{weekVolume.thisWeek}</Text>
-            <Text style={[styles.glanceDelta, { color: weekVolume.delta >= 0 ? colors.green : colors.accent }]}>
-              {weekVolume.delta >= 0 ? "+" : ""}{weekVolume.delta} VS LAST WK
-            </Text>
+            <Text style={styles.glanceLabel}>THIS WEEK</Text>
+            <Text style={styles.glanceNum}>{report.current.days.size}/{report.goal}</Text>
+            <Text style={styles.glanceTrend}>TRAINING DAYS</Text>
           </View>
           <View style={styles.glanceCell}>
-            <Text style={styles.glanceLabel}>CYCLE {cycleState.cycle_number}</Text>
-            <Text style={styles.glanceNum}>WK{cycleState.week_number}</Text>
-            <Text style={styles.glanceTrend}>
-              {cycleState.is_deload ? "DELOAD" : `${totalWeeks - cycleState.week_number} WK LEFT`}
-            </Text>
+            <Text style={styles.glanceLabel}>SETS LOGGED</Text>
+            <Text style={styles.glanceNum}>{report.current.sets}</Text>
+            <Text style={styles.glanceDelta}>WEEKLY REPORT ›</Text>
           </View>
-        </View>
+        </Pressable>
       </ScrollView>
 
       {/* CTA SLAB */}
