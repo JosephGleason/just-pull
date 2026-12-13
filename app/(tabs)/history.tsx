@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { useSelector } from "@legendapp/state/react";
 import { useWorkoutHistory } from "../../src/hooks/useWorkoutHistory";
 import { profile$ } from "../../src/lib/store";
+import { recordCount } from "../../src/records";
 import { CalendarGrid } from "../../src/components/CalendarGrid";
 import { WorkoutLogRow } from "../../src/types";
 import { colors, fonts, forgeStyles } from "../../src/theme";
@@ -70,14 +71,7 @@ export default function HistoryScreen() {
   const prDates = useMemo<Set<string>>(() => {
     const set = new Set<string>();
     for (const workout of history) {
-      for (const ex of workout.exercises) {
-        for (const s of ex.sets) {
-          if (s.is_pr) {
-            set.add(workout.date);
-            break;
-          }
-        }
-      }
+      if (recordCount(workout)) set.add(workout.date);
     }
     return set;
   }, [history]);
@@ -98,10 +92,10 @@ export default function HistoryScreen() {
     let totalVolume = 0;
     let totalPRs = 0;
     for (const w of monthWorkouts) {
+      totalPRs += recordCount(w);
       for (const ex of w.exercises) {
         for (const s of ex.sets) {
           totalVolume += s.weight * s.reps;
-          if (s.is_pr) totalPRs++;
         }
       }
     }
@@ -244,9 +238,7 @@ export default function HistoryScreen() {
             (acc, ex) => acc + ex.sets.length,
             0
           );
-          const hasPR = workout.exercises.some((ex) =>
-            ex.sets.some((s) => s.is_pr)
-          );
+          const hasPR = recordCount(workout) > 0;
           const liftNames = workout.exercises
             .map((ex) => ex.name)
             .slice(0, 3)

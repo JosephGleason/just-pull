@@ -27,6 +27,8 @@ import { computeLayoffReturn } from "../src/layoffReturn";
 import { SetLogger } from "../src/components/SetLogger";
 import { RestTimer } from "../src/components/RestTimer";
 import { ExerciseProgressStrip } from "../src/components/ExerciseProgressStrip";
+import { workoutRecords } from "../src/records";
+import { celebrateSave } from "../src/components/RecordCelebration";
 import { WorkoutSummary } from "../src/components/WorkoutSummary";
 import {
   SetLog,
@@ -273,7 +275,7 @@ export default function WorkoutScreen() {
   );
 
   const handleFinish = () => {
-    finishWorkout();
+    celebrateSave(finishWorkout());
     router.replace("/(tabs)");
   };
 
@@ -311,10 +313,11 @@ export default function WorkoutScreen() {
   // Summary screen
   if (isComplete) {
     const completed = completedExercises(exercises, targets, weights);
+    const preview = workoutRecords(completed, targets, history);
     return (
       <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <WorkoutSummary
-          exercises={completed}
+          exercises={preview.exercises}
           targets={targets}
           onResume={navigateTo}
           onFinish={handleFinish}

@@ -18,6 +18,7 @@ import { useToday, useWorkoutHistory } from "../../src/hooks/useWorkoutHistory";
 import { computeLayoffReturn } from "../../src/layoffReturn";
 import { calculateNutrition } from "../../src/hooks/useNutrition";
 import { ExerciseCard } from "../../src/components/ExerciseCard";
+import { RecordCelebration, dismissCelebration } from "../../src/components/RecordCelebration";
 import { BackupStatus } from "../../src/components/BackupStatus";
 import { NutritionCard } from "../../src/components/NutritionCard";
 import { ProfileRow, CycleStateInput, ExerciseWeightInput, NutritionInput, CurrentSessionData, CurrentSessionRow } from "../../src/types";
@@ -100,6 +101,8 @@ export default function TodayScreen() {
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top }]}
       >
+        <RecordCelebration latestId={history[history.length - 1]?.id} units={profile.units} />
+
         {/* RETURN-FROM-LAYOFF EASING (weight reduction, auto-ramps back) */}
         {layoff.active && !deloadDismissed && (
           <View style={styles.inactivityBanner}>
@@ -214,14 +217,14 @@ export default function TodayScreen() {
       {currentSession ? (
         <Pressable
           style={({ pressed }) => [styles.ctaSlab, pressed && styles.ctaPressed]}
-          onPress={() => router.push("/workout")}
+          onPress={() => { dismissCelebration(); router.push("/workout"); }}
         >
           <Text style={styles.ctaText}>RESUME {"▸"}</Text>
         </Pressable>
       ) : (
         <Pressable
           style={({ pressed }) => [styles.ctaSlab, pressed && styles.ctaPressed]}
-          onPress={() => router.push("/workout")}
+          onPress={() => { dismissCelebration(); router.push("/workout"); }}
         >
           <Text style={styles.ctaText}>BEGIN {"▸"}</Text>
         </Pressable>

@@ -142,7 +142,7 @@ describe("useWorkout empty finish guard", () => {
   test("finishing with zero logged sets does NOT advance the cycle or write a workout", () => {
     const r = renderWorkout();
     act(() => r.current.startWorkout());
-    act(() => r.current.finishWorkout());
+    act(() => { r.current.finishWorkout(); });
 
     expect(Object.keys(workouts$.get())).toHaveLength(0);
     expect(cycle_state$.get().next_day).toBe(1); // unchanged
@@ -153,7 +153,7 @@ describe("useWorkout empty finish guard", () => {
     const r = renderWorkout();
     act(() => r.current.startWorkout());
     act(() => { r.current.logSet(0, goodSet); });
-    act(() => r.current.finishWorkout());
+    act(() => { r.current.finishWorkout(); });
 
     expect(Object.keys(workouts$.get())).toHaveLength(1);
     expect(cycle_state$.get().next_day).toBe(2); // advanced
@@ -235,5 +235,41 @@ describe("record attempts when a session is reopened", () => {
     const saved = workouts$.get()["test-uuid"].exercises[0].sets;
     expect(saved).toEqual([{ ...prFailSet, is_pr: false }]);
     expect(weights$.deadlift_4.get().pr_status).toBe("failed");
+  });
+});
+
+describe("the receipt after saving", () => {
+  beforeEach(seed);
+  it("gives one receipt for a complete record and nothing for a duplicate finish", () => {
+    const r = renderWorkout().current;
+    r.startWorkout();
+    for (let n = 0; n < 4; n++) r.logSet(0, { ...goodSet, weight: 235, is_pr: true });
+    const saved = r.finishWorkout();
+    expect(saved?.wins).toHaveLength(1);
+    expect(saved?.id).toBe("test-uuid");
+    expect(r.finishWorkout()).toBeUndefined();
+  });
+
+  it("has no wins after undo or discard", () => {
+    const r = renderWorkout().current;
+    r.startWorkout();
+    for (let n = 0; n < 4; n++) r.logSet(0, { ...goodSet, weight: 235, is_pr: true });
+    r.undoLastSet();
+    expect(r.finishWorkout()?.wins).toEqual([]);
+    r.startWorkout();
+    r.discardWorkout();
+    expect(r.finishWorkout()).toBeUndefined();
+  });
+
+  it("a new personal best below the pending goal never promotes the program weight", () => {
+    const r = renderWorkout().current;
+    r.startWorkout();
+    workouts$.set({ prior: { user_id: "test-uid", exercises: [
+      { key: "deadlift_4", reps: 4, sets: [{ ...goodSet, weight: 220 }] },
+    ] } });
+    for (let n = 0; n < 4; n++) r.logSet(0, goodSet);
+    expect(r.finishWorkout()?.wins[0]).toMatchObject({ kind: "best", previous: 220, weight: 225 });
+    expect(weights$.deadlift_4.get().pr_status).toBe("pending");
+    expect(workouts$.get()["test-uuid"].exercises[0].sets.filter((s: SetLog) => s.is_pr)).toHaveLength(1);
   });
 });

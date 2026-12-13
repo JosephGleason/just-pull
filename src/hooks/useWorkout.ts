@@ -8,6 +8,7 @@ import { completedExercises, getSetTargets } from "../workoutProgress";
 export { getTargetWeight } from "../targets";
 import { advanceCycleState, resetPrsForNewCycle } from "./useCycleState";
 import { weights$, cycle_state$, current_session$, increments$, workouts$ } from "../lib/store";
+import { workoutRecords } from "../records";
 import { localDay } from "../utils/date";
 import { auth$ } from "../lib/auth";
 
@@ -144,11 +145,18 @@ export function useWorkout() {
     const currentWeights = weights$.get() ?? {};
     const uid = auth$.uid.get();
 
+    const targets = getSetTargets(currentData, cycleState.is_deload);
+    const completed = completedExercises(currentData.exercises, targets, currentWeights);
+    const previous = (Object.values(workouts$.get() ?? {}) as (WorkoutLogInput & {
+      user_id: string; deleted?: boolean;
+    })[]).filter(w => w && w.user_id === uid && !w.deleted);
+    const records = workoutRecords(completed, targets, previous);
+    const id = Crypto.randomUUID();
+
     // batch() groups all observable mutations into a single tick, minimising
     // the window for partial state if the app crashes mid-sequence.
     batch(() => {
-      const targets = getSetTargets(currentData, cycleState.is_deload);
-      const completed = completedExercises(currentData.exercises, targets, currentWeights);
+      // Only program attempts advance the plan. A history best is display-only.
       completed.forEach((ex) => {
         const w = currentWeights[ex.key];
         if (ex.sets.some(set => set.is_pr)) {
@@ -158,12 +166,12 @@ export function useWorkout() {
 
       const finished = new Date();
       const workoutLog: WorkoutLogInput = {
-        id: Crypto.randomUUID(),
+        id,
         date: localDay(finished),
         day: currentData.day,
         week: currentData.week,
         cycle: currentData.cycle,
-        exercises: completed,
+        exercises: records.exercises,
         completed_at: finished.toISOString(),
       };
 
@@ -189,6 +197,7 @@ export function useWorkout() {
       cycle_state$.set({ ...existing, ...newCycleState } as any);
       current_session$.set(null as any);
     });
+    return { id, wins: records.wins };
   };
 
   const discardWorkout = () => {

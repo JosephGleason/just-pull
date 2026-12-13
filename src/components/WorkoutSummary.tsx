@@ -98,7 +98,7 @@ export function WorkoutSummary({
       {/* ── PR CALLOUT SLAB ── */}
       {prsHit.length > 0 && (
         <View style={styles.prCallout}>
-          <Text style={styles.prCalloutLabel}>NEW RECORD</Text>
+          <Text style={styles.prCalloutLabel}>RECORD ON SAVE</Text>
           {prsHit.map((name) => (
             <Text key={name} style={styles.prCalloutName}>
               {name}
