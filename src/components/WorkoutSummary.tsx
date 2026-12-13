@@ -1,12 +1,16 @@
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from "react-native";
-import { ExerciseLog } from "../types";
+import { ExerciseLog, Units } from "../types";
 import { scheduledName } from "../swaps";
 import { colors, fonts } from "../theme";
 
 interface WorkoutSummaryProps {
   exercises: ExerciseLog[];
+  units: Units;
+  elapsed: string;
+  totalVolume: number;
   targets: number[];
+  onEdit: (index: number) => void;
   onResume: (index: number) => void;
   onFinish: () => void;
   onDiscard: () => void;
@@ -15,17 +19,17 @@ interface WorkoutSummaryProps {
 
 export function WorkoutSummary({
   exercises,
+  units,
+  elapsed,
+  totalVolume,
   targets,
   onResume,
+  onEdit,
   onFinish,
   onDiscard,
   isFirstWorkout,
 }: WorkoutSummaryProps) {
   const totalSets = exercises.reduce((acc, ex) => acc + ex.sets.length, 0);
-  const totalVolume = exercises.reduce(
-    (acc, ex) => acc + ex.sets.reduce((s, set) => s + set.weight * set.reps, 0),
-    0
-  );
   const prsHit = exercises.filter((ex) => ex.sets.some((set) => set.is_pr)).map((ex) => ex.name);
   const prCount = prsHit.length;
 
@@ -50,6 +54,7 @@ export function WorkoutSummary({
 
   return (
     <ScrollView
+      keyboardShouldPersistTaps="handled"
       style={styles.scroll}
       contentContainerStyle={styles.scrollContent}
       bounces={false}
@@ -58,7 +63,7 @@ export function WorkoutSummary({
       {/* ── HEADER SLAB ── */}
       <View style={styles.headerSlab}>
         <Text style={styles.headerLabel}>
-          {remaining ? "SESSION · REVIEW" : "SESSION · COMPLETE"}
+          {remaining ? "SESSION · REVIEW" : "SESSION · COMPLETE"}  ·  {elapsed}
         </Text>
         <Text style={styles.headerTitle}>
           {remaining ? "REVIEW" : isFirstWorkout ? "FIRST WORKOUT" : "WORKOUT"}
@@ -84,9 +89,9 @@ export function WorkoutSummary({
         </View>
         <View style={styles.statDivider} />
         <View style={styles.statCell}>
-          <Text style={styles.statLabel}>VOLUME</Text>
-          <Text style={styles.statValue}>
-            {totalVolume >= 1000 ? `${(totalVolume / 1000).toFixed(1)}k` : totalVolume}
+          <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit>VOLUME · {units.toUpperCase()}</Text>
+          <Text style={[styles.statValue, styles.volume]} numberOfLines={1} adjustsFontSizeToFit>
+            {totalVolume >= 1000 ? `${(totalVolume / 1000).toFixed(1)}k` : Number(totalVolume.toFixed(2))}
           </Text>
         </View>
         <View style={styles.statDivider} />
@@ -116,11 +121,15 @@ export function WorkoutSummary({
           return (
             <View key={ex.key} style={styles.setLogRow}>
               <Text style={styles.setLogIndex}>{i + 1}</Text>
-              <View style={styles.setLogInfo}>
+              <TouchableOpacity style={styles.setLogInfo} disabled={!ex.sets.length}
+                accessibilityRole={ex.sets.length ? "button" : undefined}
+                accessibilityLabel={ex.sets.length ? `Edit ${ex.name} sets` : undefined}
+                onPress={() => onEdit(i)}>
                 <Text style={styles.setLogName}>{ex.name}</Text>
                 {!!ex.replaces && <Text style={styles.substitute}>SWAP FOR {scheduledName(ex).toUpperCase()}</Text>}
                 <Text style={styles.setLogDetail}>{formatSets(ex) || "No sets logged"}</Text>
-              </View>
+                {!!ex.sets.length && <Text style={styles.editLink}>EDIT SETS ›</Text>}
+              </TouchableOpacity>
               {open ? (
                 <TouchableOpacity
                   style={styles.resume}
@@ -258,6 +267,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginBottom: 4,
   },
+  volume: { width: "95%", textAlign: "center" },
   statValue: {
     fontFamily: fonts.display,
     fontSize: 40,
@@ -311,7 +321,9 @@ const styles = StyleSheet.create({
     letterSpacing: 1.4,
     width: 24,
   },
+  editLink: { color: colors.accentHot, fontFamily: fonts.monoBold, fontSize: 11, marginTop: 5 },
   setLogInfo: {
+    minHeight: 44, justifyContent: "center",
     flex: 1,
   },
   substitute: { color: colors.accentHot, fontFamily: fonts.mono, fontSize: 11, marginTop: 3 },

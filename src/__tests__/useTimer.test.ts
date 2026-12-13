@@ -169,3 +169,32 @@ test("changing rest time updates the total and preserves time already spent", ()
   expect(result.current.secondsLeft).toBe(10);
   expect(result.current.progress).toBeCloseTo(20 / 30);
 });
+
+test("restores the absolute deadline, persists adjustments only, and never buzzes for an old rest", () => {
+  const update = jest.fn();
+  const buzz = jest.mocked(Haptics.notificationAsync);
+  buzz.mockClear();
+  let current!: TimerResult;
+  function Timer({ endAt }: { endAt: number }) {
+    current = useTimer({ rest: { endAt, totalDuration: 90 }, change: update });
+    return null;
+  }
+  const start = Date.now();
+  let tree!: ReturnType<typeof create>;
+  act(() => { tree = create(React.createElement(Timer, { endAt: start + 46500 })); });
+  expect(current.secondsLeft).toBe(47);
+  act(() => jest.advanceTimersByTime(14_000));
+  expect(current.secondsLeft).toBe(33);
+  expect(update).not.toHaveBeenCalled();
+  act(() => current.adjust(30));
+  expect(update).toHaveBeenCalledWith({ endAt: start + 76500, totalDuration: 120 });
+  act(() => tree.unmount());
+  act(() => jest.advanceTimersByTime(60_000));
+  act(() => { tree = create(React.createElement(Timer, { endAt: start + 46500 })); });
+  expect(current.isComplete).toBe(true);
+  expect(current.secondsLeft).toBe(0);
+  expect(buzz).not.toHaveBeenCalled();
+  act(() => current.dismiss());
+  expect(update).toHaveBeenLastCalledWith(undefined);
+  act(() => tree.unmount());
+});

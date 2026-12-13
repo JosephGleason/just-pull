@@ -10,13 +10,11 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTrainingCycle } from "../../src/hooks/useTrainingPlan";
-import { useSelector } from "@legendapp/state/react";
 import { WeeklyReport } from "../../src/components/WeeklyReport";
 import { LiftHistory } from "../../src/components/LiftHistory";
 import { recentSwaps } from "../../src/workoutProgress";
 import { NextTargets } from "../../src/components/NextTargets";
-import { useWorkoutHistory } from "../../src/hooks/useWorkoutHistory";
-import { profile$ } from "../../src/lib/store";
+import { useMeasures, useDisplayHistory } from "../../src/hooks/useMeasures";
 import {
   ProgressChart,
   Sparkline,
@@ -64,13 +62,12 @@ export default function ProgressScreen() {
 
 function StrengthView() {
   const router = useRouter();
-  const profile = useSelector(profile$) as { units: string } | undefined;
   const cycleState = useTrainingCycle();
-  const history = useWorkoutHistory();
+  const history = useDisplayHistory();
   const { width: screenWidth } = useWindowDimensions();
   const [selectedGroupIdx, setSelectedGroupIdx] = useState(0);
 
-  const units = profile?.units ?? "lb";
+  const { units } = useMeasures();
   const hasHistory = history.length > 0;
   const swaps = useMemo(() => recentSwaps(history), [history]);
   const selectedGroup = LIFT_GROUPS[selectedGroupIdx];

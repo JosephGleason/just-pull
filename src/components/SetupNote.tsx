@@ -80,7 +80,7 @@ function NoteEditor({ lift, onClose }: { lift: Lift; onClose: () => void }) {
           accessibilityLabel="Setup reminder" textAlignVertical="top" maxLength={NOTE_LENGTH}
           editable={!busy} onChangeText={text => { setDraft(text); setRemove(false); setError(false); }} />
         <View style={ui.row}>
-          <Text style={[ui.detail, { flex: 1 }]}>Pinned to this lift for every rep range on this phone.</Text>
+          <Text style={[ui.detail, { flex: 1 }]}>Shared across rep ranges. Syncs to your account. Keep private details out of notes.</Text>
           <Text style={ui.caption}>{value.length}/{NOTE_LENGTH}</Text>
         </View>
         {error && <Text style={ui.error} accessibilityRole="alert">Couldn’t save. Your previous note is unchanged. Try again.</Text>}

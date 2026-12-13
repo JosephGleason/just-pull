@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import {
   View,
   Text,
@@ -10,14 +10,14 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
+import { syncState, when } from "@legendapp/state";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { createInitialCycleState } from "../src/hooks/useCycleState";
-import { ALL_EXERCISE_KEYS, COMPOUND_KEYS } from "../src/program";
+import { measures } from "../src/measures";
 import { profile$, cycle_state$, weights$, increments$, nutrition$ } from "../src/lib/store";
 import { auth$ } from "../src/lib/auth";
 import {
-  ExerciseWeightInput,
   NutritionInput,
   Units,
   ActivityLevel,
@@ -291,9 +291,13 @@ function StepTimer({
 
 // --- Step 4: Nutrition -------------------------------------------------------
 function StepNutrition({
+  units,
+  entries,
   nutrition,
   onChange,
 }: {
+  units: Units;
+  entries: Record<string, string>;
   nutrition: Partial<NutritionInput>;
   onChange: (field: string, value: any) => void;
 }) {
@@ -320,28 +324,28 @@ function StepNutrition({
 
       {/* Body weight */}
       <View style={s.nutritionField}>
-        <Text style={s.nutritionLabel}>BODY WEIGHT</Text>
+        <Text style={s.nutritionLabel}>BODY WEIGHT ({units.toUpperCase()})</Text>
         <TextInput
           style={s.nutritionInput}
           keyboardType="numeric"
-          placeholder="170"
+          placeholder={units === "kg" ? "77" : "170"}
           placeholderTextColor={colors.textTertiary}
-          value={nutrition.weight ? String(nutrition.weight) : ""}
-          onChangeText={(v) => onChange("weight", parseInt(v, 10) || 0)}
+          value={entries.weight ?? ""}
+          onChangeText={(v) => onChange("weight", v)}
           selectTextOnFocus
         />
       </View>
 
       {/* Height */}
       <View style={s.nutritionField}>
-        <Text style={s.nutritionLabel}>HEIGHT (INCHES)</Text>
+        <Text style={s.nutritionLabel}>HEIGHT ({units === "kg" ? "CM" : "INCHES"})</Text>
         <TextInput
           style={s.nutritionInput}
           keyboardType="numeric"
-          placeholder="70"
+          placeholder={units === "kg" ? "178" : "70"}
           placeholderTextColor={colors.textTertiary}
-          value={nutrition.height ? String(nutrition.height) : ""}
-          onChangeText={(v) => onChange("height", parseInt(v, 10) || 0)}
+          value={entries.height ?? ""}
+          onChangeText={(v) => onChange("height", v)}
           selectTextOnFocus
         />
       </View>
@@ -424,11 +428,25 @@ export default function OnboardingScreen() {
   const [step, setStep] = useState(0);
   const fadeAnim = useRef(new Animated.Value(1)).current;
 
+  // Start loading all four stores before the first edit. The persistence
+  // library drops writes made before a store finishes reading its cache.
+  useEffect(() => {
+    for (const table of [cycle_state$, weights$, increments$, nutrition$]) table.get();
+  }, []);
+  const saving = useRef(false);
+
   // Step 1 state
   const [units, setUnits] = useState<Units | null>(null);
 
   // Step 2 state
-  const [startingWeights, setStartingWeights] = useState<Record<string, string>>({});
+  // Use the original entry when going back through setup. Display rounding
+  // never feeds the next conversion, even before a profile exists.
+  const [typed, setTyped] = useState<Record<string, { units: Units; text: string }>>({});
+  const entries = Object.fromEntries(Object.entries(typed).map(([key, input]) => {
+    if (!units || units === input.units || !input.text) return [key, input.text];
+    const format = measures(input.units, units);
+    return [key, String((key === "height" ? format.height : format).display(Number(input.text)))];
+  }));
 
   // Step 3 state
   const [compoundTimer, setCompoundTimer] = useState("180");
@@ -488,7 +506,15 @@ export default function OnboardingScreen() {
 
   // --- Completion ------------------------------------------------------------
   const handleComplete = async (skipNutrition: boolean) => {
-    const selectedUnits = units!;
+    if (saving.current || !units) return;
+    const uid = auth$.uid.get();
+    if (!uid) return;
+    saving.current = true;
+    await Promise.all([cycle_state$, weights$, increments$, nutrition$].map(table =>
+      when(syncState(table).isPersistLoaded)
+    ));
+    if (uid !== auth$.uid.get()) return;
+    const selectedUnits = units;
 
     // 1. Update profile
     const currentProfile = profile$.get();
@@ -503,9 +529,8 @@ export default function OnboardingScreen() {
     cycle_state$.set({ id: auth$.uid.get()!, ...createInitialCycleState() } as any);
 
     // 3. Exercise weights (compound from user input)
-    const uid = auth$.uid.get();
     for (const ex of COMPOUND_EXERCISES) {
-      const raw = startingWeights[ex.label];
+      const raw = entries[ex.label];
       const defaultVal = selectedUnits === "lb" ? ex.defaultLb : ex.defaultKg;
       const weight = raw && raw.trim() !== "" ? parseFloat(raw) : defaultVal;
 
@@ -524,21 +549,21 @@ export default function OnboardingScreen() {
     // 4. Increments (compound only) — write through Legend-State
     for (const ex of COMPOUND_EXERCISES) {
       for (const key of ex.keys) {
-        increments$[key].set({ exercise_key: key, increment: ex.increment, user_id: uid } as any);
+        increments$[key].set({ exercise_key: key, increment: selectedUnits === "kg" ? ex.increment / 2 : ex.increment, user_id: uid } as any);
       }
     }
 
     // 5. Optional nutrition
     const allNutritionFieldsFilled =
       nutrition.age &&
-      nutrition.weight &&
-      nutrition.height &&
+      Number(entries.weight) &&
+      Number(entries.height) &&
       nutrition.sex &&
       nutrition.activity_level &&
       nutrition.goal;
 
     if (!skipNutrition && allNutritionFieldsFilled) {
-      nutrition$.set(nutrition as NutritionInput as any);
+      nutrition$.set({ ...nutrition, weight: Number(entries.weight), height: Number(entries.height) } as any);
     }
 
     // 6. Mark complete LAST -- _layout.tsx handles routing based on this
@@ -550,13 +575,16 @@ export default function OnboardingScreen() {
 
   // --- Weight change handler -------------------------------------------------
   const handleWeightChange = (label: string, value: string) => {
-    // Only allow digits and decimal point
-    const cleaned = value.replace(/[^0-9.]/g, "");
-    setStartingWeights((prev) => ({ ...prev, [label]: cleaned }));
+    if (!units) return;
+    const raw = value.trim().replace(",", ".");
+    if (!/^\d{0,4}(?:\.\d{0,2})?$/.test(raw)) return;
+    const text = raw.startsWith(".") ? "0" + raw : raw;
+    setTyped(prev => ({ ...prev, [label]: { text, units } }));
   };
 
   // --- Nutrition change handler ----------------------------------------------
   const handleNutritionChange = (field: string, value: any) => {
+    if (field === "weight" || field === "height") return handleWeightChange(field, value);
     setNutrition((prev) => ({ ...prev, [field]: value }));
   };
 
@@ -569,7 +597,7 @@ export default function OnboardingScreen() {
         return (
           <StepWeights
             units={units!}
-            weights={startingWeights}
+            weights={entries}
             onChange={handleWeightChange}
           />
         );
@@ -585,6 +613,8 @@ export default function OnboardingScreen() {
       case 3:
         return (
           <StepNutrition
+            units={units!}
+            entries={entries}
             nutrition={nutrition}
             onChange={handleNutritionChange}
           />

@@ -5,6 +5,7 @@ import { observable } from "@legendapp/state";
 import { useSelector } from "@legendapp/state/react";
 import type { LiftWin } from "../records";
 import { colors, fonts } from "../theme";
+import { useMeasures } from "../hooks/useMeasures";
 import type { Units } from "../types";
 
 // A transient receipt for a local save. Opening History, re-rendering the
@@ -22,6 +23,7 @@ export function celebrateSave(saved?: { id: string; wins: LiftWin[] }) {
 }
 
 export function RecordCelebration({ latestId, units }: { latestId?: string; units: Units }) {
+  const { display } = useMeasures();
   const receipt = useSelector(receipt$);
   if (!receipt || latestId !== receipt.id) return null;
   return (
@@ -33,12 +35,12 @@ export function RecordCelebration({ latestId, units }: { latestId?: string; unit
               {win.kind === "best" ? "PERSONAL BEST" : win.previous == null ? "PROGRAM RECORD" : "CYCLE TARGET MET"}
             </Text>
             <Text style={styles.load}>
-              {win.name} · {win.key.startsWith("chinups") ? "+" : ""}{win.weight} {units}
+              {win.name} · {win.key.startsWith("chinups") ? "+" : ""}{display(win.weight)} {units}
             </Text>
             <Text style={styles.detail}>
               {win.sets} sets × {win.reps} reps
               {win.kind === "best" && win.previous != null
-                ? `  ·  +${Number((win.weight - win.previous).toFixed(2))} ${units} vs best`
+                ? `  ·  +${display(win.weight - win.previous)} ${units} vs best`
                 : ""}
             </Text>
           </View>

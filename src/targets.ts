@@ -1,3 +1,4 @@
+import { measures } from "./measures";
 import { applyLayoffFactor } from "./layoffReturn";
 import { DAY_SEQUENCE, getProgramDay, getSetsForWeek } from "./program";
 import { advanceCycleState, resetPrsForNewCycle } from "./hooks/useCycleState";
@@ -53,6 +54,7 @@ type Plan = {
   weights: Record<string, ExerciseWeightInput>;
   history: WorkoutLogInput[]; // Oldest to newest, including the last saved workout.
   units: Units;
+  base?: Units;
   factor: number;
 };
 
@@ -71,7 +73,9 @@ export function liftTarget(exercise: ProgramExercise, plan: Plan): LiftTarget {
   const { cycle, weights, history, units, factor } = plan;
   const sets = getSetsForWeek(exercise, cycle.week_number, cycle.is_deload);
   const row = weights[exercise.key];
-  const weight = row ? getTargetWeight(exercise.key, weights, cycle, factor) : null;
+  const { display } = measures(plan.base ?? units, units);
+  const planned = getTargetWeight(exercise.key, weights, cycle, factor);
+  const weight = row ? display(planned) : null;
   const target = (cue: string, reason: string): LiftTarget => ({ exercise, sets, weight, cue, reason });
   if (weight == null) return target("Set weight", "Choose a working weight in Settings.");
   if (factor < 1) return target("Easing back", `The return plan uses ${Math.round(factor * 100)}% of your target weight.`);
@@ -93,8 +97,9 @@ export function liftTarget(exercise: ProgramExercise, plan: Plan): LiftTarget {
     return target("Finish all sets", `Last time you hit ${exercise.reps} reps on ${complete.length} of ${prior.expected} planned sets.`);
   }
   // A single heavier top set isn't a repeatable working weight.
-  const lastWeight = Math.min(...complete.map(s => s.weight));
-  const delta = Number((weight - lastWeight).toFixed(2));
+  const previous = Math.min(...complete.map(s => s.weight));
+  const lastWeight = display(previous);
+  const delta = display(planned - previous);
   if (delta > 0) {
     return target(`+${delta} ${units}`, `You completed all ${prior.expected} sets at ${lastWeight} ${units} or more. ${attempt ? "This is the next cycle goal." : "Your plan now calls for a heavier weight."}`);
   }
@@ -106,7 +111,7 @@ export function liftTarget(exercise: ProgramExercise, plan: Plan): LiftTarget {
     return target(`${diff > 0 ? "+" : "−"}${Math.abs(diff)} set${Math.abs(diff) === 1 ? "" : "s"}`,
       `Last time you completed ${prior.expected} sets. Keep the weight and aim for ${sets} this time.`);
   }
-  if (exercise.type === "black" && complete.every(s => s.weight === weight)) {
+  if (exercise.type === "black" && complete.every(s => display(s.weight) === weight)) {
     const reps = complete.reduce((sum, set) => sum + set.reps, 0);
     return target("+1 rep total", `You logged ${reps} reps across ${sets} sets. Try for ${reps + 1} total at the same weight.`);
   }

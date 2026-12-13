@@ -11,9 +11,12 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useTrainingCycle, useExerciseWeights } from "../../src/hooks/useTrainingPlan";
+import { syncState } from "@legendapp/state";
 import { useSelector } from "@legendapp/state/react";
-import { profile$, current_session$, nutrition$ } from "../../src/lib/store";
-import { getProgramDay } from "../../src/program";
+import { profile$, cycle_state$, current_session$, nutrition$ } from "../../src/lib/store";
+import { resumePosition } from "../../src/resume";
+import { getSetTargets } from "../../src/workoutProgress";
+import { getProgramDay, getSetsForWeek } from "../../src/program";
 import { weeklyReport } from "../../src/weeklyReport";
 import { earlierCount, scheduledKey } from "../../src/swaps";
 import { liftTarget } from "../../src/targets";
@@ -24,7 +27,8 @@ import { ExerciseCard } from "../../src/components/ExerciseCard";
 import { RecordCelebration, dismissCelebration } from "../../src/components/RecordCelebration";
 import { BackupStatus } from "../../src/components/BackupStatus";
 import { NutritionCard } from "../../src/components/NutritionCard";
-import { Units, NutritionInput, CurrentSessionData } from "../../src/types";
+import { useMeasures } from "../../src/hooks/useMeasures";
+import { NutritionInput, CurrentSessionData } from "../../src/types";
 import { colors, fonts, spacing } from "../../src/theme";
 import { MS_PER_DAY, toDate } from "../../src/utils/date";
 
@@ -35,7 +39,7 @@ function isChinupsKey(key: string) {
 export default function TodayScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const units = useSelector(profile$.units) as Units | undefined;
+  const { base, units, display } = useMeasures();
   const cycleState = useTrainingCycle();
   const weights = useExerciseWeights();
   const currentSession = useSelector(current_session$.data) as CurrentSessionData | undefined;
@@ -56,7 +60,8 @@ export default function TodayScreen() {
   const rampWeeks = layoff.severity === "extended" ? 4 : 3;
   const layoffPct = Math.round(layoff.factor * 100);
   const report = useMemo(() => weeklyReport(history, today), [history, today]);
-  const isLoading = !units;
+  const gotCycle = useSelector(() => syncState(cycle_state$).isLoaded.get());
+  const isLoading = !useSelector(profile$.units) || (!cycleState && !gotCycle);
 
   if (isLoading) {
     return (
@@ -78,10 +83,16 @@ export default function TodayScreen() {
     );
   }
 
-  const nutritionTargets = nutritionData.weight ? calculateNutrition(nutritionData, units) : null;
+  const nutritionTargets = nutritionData.weight ? calculateNutrition(nutritionData, base) : null;
 
   const totalWeeks = 3;
-  const exerciseCount = programDay.exercises.length;
+  const planSets = programDay.exercises.map(ex => getSetsForWeek(ex, cycleState.week_number, cycleState.is_deload));
+  const exerciseCount = planSets.filter(n => n > 0).length;
+  const bookmark = currentSession && resumePosition(currentSession, getSetTargets(currentSession, cycleState.is_deload));
+  const activeName = bookmark && currentSession?.exercises[bookmark.index]?.name;
+  const overview = bookmark
+    ? bookmark.review ? "Ready to review" : `Resume · ${activeName ?? "Workout"}`
+    : `${exerciseCount} lifts · ${planSets.reduce((n, count) => n + count, 0)} sets`;
   const dayPadded = String(cycleState.next_day).padStart(2, "0");
   const todayLabel = cycleState.is_deload ? "DELOAD" : `DAY ${cycleState.next_day}`;
   return (
@@ -128,7 +139,7 @@ export default function TodayScreen() {
               <Text style={styles.heroPeriod}>.</Text>
             </Text>
             <Text style={styles.heroMono}>
-              {exerciseCount} LIFTS {"·"} ~48 MIN
+              {overview.toUpperCase()}
             </Text>
           </View>
           <View style={styles.heroRight}>
@@ -161,7 +172,7 @@ export default function TodayScreen() {
         {/* EXERCISE LIST */}
         {programDay.exercises.map((exercise, idx) => {
           const target = liftTarget(exercise, {
-            history, cycle: cycleState, factor: layoff.factor, units, weights,
+            history, cycle: cycleState, factor: layoff.factor, units, base, weights,
           });
           const active = currentSession?.day === programDay.day
             ? currentSession.exercises.find(item => scheduledKey(item) === exercise.key)
@@ -170,7 +181,7 @@ export default function TodayScreen() {
           const swap = active?.replaces ? active : undefined;
           const suggestion = swap ? {
             ...target,
-            weight: swap.sets[swap.sets.length - 1]?.weight ?? swap.startingWeight ?? null,
+            weight: display(swap.sets[swap.sets.length - 1]?.weight ?? swap.startingWeight ?? 0),
             cue: `Today for ${exercise.name}`,
             reason: `${earlierCount(swap) + swap.sets.length} of ${target.sets} sets logged. Resume to switch back. ${exercise.name} returns automatically next time.`,
           } : target;

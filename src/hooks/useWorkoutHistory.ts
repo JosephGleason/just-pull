@@ -15,7 +15,7 @@ const orderedHistory$ = observable(() => {
   return rows.filter(w => w && !w.deleted && uid && w.user_id === uid)
     .map(w => ({ ...w, date: workoutDay(w) }))
     .sort((a, b) => a.date.localeCompare(b.date) ||
-      (Date.parse(a.completed_at ?? "") || 0) - (Date.parse(b.completed_at ?? "") || 0));
+      (new Date(a.completed_at ?? "").getTime() || 0) - (new Date(b.completed_at ?? "").getTime() || 0));
 });
 
 export function useWorkoutHistory(): WorkoutLogRow[] {

@@ -1,107 +1,59 @@
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef, useEffect } from "react";
 import { AppState } from "react-native";
 import * as Haptics from "expo-haptics";
+import type { RestDeadline } from "../types";
+import { startRest } from "../resume";
 
-interface TimerState {
-  endAt: number;
-  totalDuration: number;
-  isRunning: boolean;
-  // Keep Ready visible after natural completion until dismissed or restarted.
-  isComplete: boolean;
-}
+// Save a single deadline with the session. Rendering a tick never touches
+// storage, so the clock also works while Android suspends the app.
+export function useTimer(session?: {
+  rest?: RestDeadline;
+  change: (rest?: RestDeadline) => void;
+}) {
+  const [local, setLocal] = useState<RestDeadline>();
+  const rest = session ? session.rest : local;
+  const change = session ? session.change : setLocal;
+  const [, tick] = useState(0);
+  const endAt = rest?.endAt ?? 0;
+  const totalDuration = rest?.totalDuration ?? 0;
+  const secondsLeft = endAt ? Math.max(0, Math.ceil((endAt - Date.now()) / 1000)) : 0;
+  const isRunning = secondsLeft > 0;
+  const isComplete = !!endAt && !isRunning;
+  const previousDeadline = useRef(0);
 
-function computeSecondsLeft(endAt: number): number {
-  return Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
-}
-
-export function useTimer() {
-  const [state, setState] = useState<TimerState>({
-    endAt: 0,
-    totalDuration: 0,
-    isRunning: false,
-    isComplete: false,
-  });
-  const [, setTick] = useState(0);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const hasFiredDoneRef = useRef(false);
-
-  const secondsLeft = state.isRunning
-    ? computeSecondsLeft(state.endAt)
-    : 0;
-
-  const clearTimer = useCallback(() => {
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
+  useEffect(() => {
+    // Only vibrate after observing a running timer. Reopening an already
+    // expired rest shows Ready without replaying the alert.
+    const canVibrate = typeof navigator === "undefined" || navigator.userActivation?.hasBeenActive !== false;
+    if (isComplete && previousDeadline.current === endAt && canVibrate) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
-  }, []);
-
-  useEffect(() => {
-    if (state.isRunning && secondsLeft <= 0 && !hasFiredDoneRef.current) {
-      hasFiredDoneRef.current = true;
-      clearTimer();
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setState((prev) => ({ ...prev, isRunning: false, isComplete: true }));
-    }
-  }, [state.isRunning, secondsLeft, clearTimer]);
-
-  const start = useCallback(
-    (seconds: number) => {
-      clearTimer();
-      hasFiredDoneRef.current = false;
-      setState({
-        endAt: Date.now() + seconds * 1000,
-        totalDuration: seconds,
-        isRunning: true,
-        isComplete: false,
-      });
-      intervalRef.current = setInterval(() => {
-        setTick((t) => t + 1);
-      }, 1000);
-    },
-    [clearTimer]
-  );
-
-  const dismiss = useCallback(() => {
-    clearTimer();
-    hasFiredDoneRef.current = true;
-    setState((prev) => ({ ...prev, isRunning: false, isComplete: false }));
-  }, [clearTimer]);
-
-  const adjust = useCallback((seconds: number) => {
-    setState((prev) => {
-      if (!prev.isRunning) return prev;
-      const endAt = Math.max(Date.now(), prev.endAt + seconds * 1000);
-      const totalDuration = Math.max(1, prev.totalDuration + (endAt - prev.endAt) / 1000);
-      return { ...prev, endAt, totalDuration: Math.round(totalDuration) };
+    previousDeadline.current = isRunning ? endAt : 0;
+    if (!isRunning) return;
+    const update = () => tick(t => t + 1);
+    const interval = setInterval(update, 1000);
+    const subscription = AppState.addEventListener("change", state => {
+      if (state === "active") update();
     });
-  }, []);
+    return () => {
+      clearInterval(interval);
+      subscription.remove();
+    };
+  }, [endAt, isComplete, isRunning]);
 
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (nextState) => {
-      if (nextState === "active") {
-        setTick((t) => t + 1);
-      }
-    });
-    return () => subscription.remove();
-  }, []);
-
-  useEffect(() => {
-    return clearTimer;
-  }, [clearTimer]);
+  function adjust(seconds: number) {
+    const now = Date.now();
+    if (!rest || endAt <= now || !Number.isFinite(seconds)) return;
+    const end = Math.max(now, endAt + seconds * 1000);
+    change({ endAt: end, totalDuration: Math.max(1, Math.round(totalDuration + (end - endAt) / 1000)) });
+  }
 
   return {
-    endAt: state.isRunning ? state.endAt : 0,
-    secondsLeft,
-    isRunning: state.isRunning,
-    isComplete: state.isComplete,
-    totalDuration: state.totalDuration,
-    progress:
-      state.totalDuration > 0
-        ? Math.max(0, Math.min(1, 1 - secondsLeft / state.totalDuration))
-        : 0,
-    start,
-    dismiss,
+    endAt: isRunning ? endAt : 0,
+    secondsLeft, isRunning, isComplete, totalDuration,
+    progress: totalDuration > 0 ? Math.max(0, Math.min(1, 1 - secondsLeft / totalDuration)) : 0,
+    start: (seconds: number) => change(startRest(seconds)),
+    dismiss: () => change(undefined),
     adjust,
   };
 }

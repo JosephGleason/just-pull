@@ -25,3 +25,34 @@ export function workoutDay(workout: { date: string; completed_at: string | null 
   }
   return workout.date;
 }
+
+export function elapsedSeconds(start?: string, end = Date.now()) {
+  if (!start) return null;
+  // The device cache can revive ISO strings as Date instances. Date.parse
+  // would stringify a Date first and lose its milliseconds.
+  const delta = end - new Date(start).getTime();
+  return Number.isFinite(delta) && delta >= 0 ? Math.floor(delta / 1000) : null;
+}
+
+export function elapsedClock(seconds: number | null) {
+  if (seconds == null) return "—";
+  const hours = Math.floor(seconds / 3600);
+  return hours ? `${hours}:${formatTime(seconds % 3600).padStart(5, "0")}` : formatTime(seconds);
+}
+
+export function workoutSeconds(row: {
+  completed_at: string | null; exercises: { session_started_at?: string }[];
+}) {
+  // created_at is the upload timestamp, often after completion. Earlier
+  // releases never stored a start in history, so don't invent a duration.
+  const start = row.exercises.find(ex => ex.session_started_at)?.session_started_at;
+  return row.completed_at ? elapsedSeconds(start, new Date(row.completed_at).getTime()) : null;
+}
+
+export function durationLabel(seconds: number | null) {
+  if (seconds == null) return "—";
+  if (seconds < 60) return seconds === 0 ? "<1s" : `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60 ? `${minutes}m ${String(seconds % 60).padStart(2, "0")}s`
+    : `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
+}

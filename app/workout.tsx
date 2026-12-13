@@ -11,10 +11,12 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useWorkout, getTargetWeight } from "../src/hooks/useWorkout";
+import { advancePosition, openLift, positionAfterSet, resumePosition } from "../src/resume";
+import { syncState } from "@legendapp/state";
 import { useTimer } from "../src/hooks/useTimer";
 import { useTrainingCycle, useExerciseWeights } from "../src/hooks/useTrainingPlan";
 import { useSelector } from "@legendapp/state/react";
-import { profile$, current_session$ } from "../src/lib/store";
+import { profile$, current_session$, increments$ } from "../src/lib/store";
 import {
   reviewExercises,
   getSetTargets,
@@ -25,8 +27,9 @@ import { earlierCount, type SwapChoice } from "../src/swaps";
 import { usePlates } from "../src/hooks/useGym";
 import { formatPlatesPerSide } from "../src/utils/plates";
 import { useToday, useWorkoutHistory } from "../src/hooks/useWorkoutHistory";
-import { toDate } from "../src/utils/date";
+import { elapsedClock, elapsedSeconds, toDate } from "../src/utils/date";
 import { computeLayoffReturn } from "../src/layoffReturn";
+import { SetEditor } from "../src/components/SetEditor";
 import { SetLogger } from "../src/components/SetLogger";
 import { RestTimer } from "../src/components/RestTimer";
 import { ExerciseProgressStrip } from "../src/components/ExerciseProgressStrip";
@@ -35,10 +38,14 @@ import { celebrateSave } from "../src/components/RecordCelebration";
 import { WorkoutSummary } from "../src/components/WorkoutSummary";
 import {
   SetLog,
+  ExerciseLog,
+  WorkoutPosition,
   CurrentSessionData,
   CurrentSessionRow,
   ProfileRow,
 } from "../src/types";
+import { volume } from "../src/measures";
+import { useMeasures } from "../src/hooks/useMeasures";
 import { generateWarmupSets } from "../src/hooks/useWarmup";
 import { colors, typography, spacing, fonts } from "../src/theme";
 
@@ -57,15 +64,15 @@ export default function WorkoutScreen() {
     [history, today]
   );
   const isLoading = !profile;
-  const { startWorkout, swapExercise, logSet, undoLastSet, failPr, finishWorkout, discardWorkout } = useWorkout();
-  const timer = useTimer();
-
-  const [currentExerciseIndex, setCurrentExerciseIndex] = useState(0);
-  const [skipped, setSkipped] = useState<ReadonlySet<number>>(() => new Set());
-  const [isComplete, setIsComplete] = useState(false);
+  const { startWorkout, rememberPosition, swapExercise, logSet, editLiveSet, undoLastSet, failPr, finishWorkout, discardWorkout } = useWorkout();
   const hasStartedRef = useRef(false);
-  const [ready, setReady] = useState(false);
+  const localReady = useSelector(() => syncState(current_session$).isPersistLoaded.get());
+  const remoteReady = useSelector(() => syncState(current_session$).isLoaded.get());
+  const [offlineWait, setOfflineWait] = useState(false);
   const [undo, setUndo] = useState<{ message: string; run: () => void } | null>(null);
+  const [editing, setEditing] = useState<{
+    startedAt: string; slot: number; lifts: ExerciseLog[]; goal?: number;
+  } | null>(null);
   const [elapsedTime, setElapsedTime] = useState("");
 
   const targets = useMemo(
@@ -73,76 +80,41 @@ export default function WorkoutScreen() {
     [currentSession, cycleState?.is_deload]
   );
 
-  // Wait for current_session$ to hydrate before deciding whether to resume or
-  // start fresh.  We set ready=true as soon as the observable has a non-undefined
-  // value (session exists → resume it) or after a 2-second ceiling (no session →
-  // start new).  This replaces the old fixed 500ms timeout that could race against
-  // slow AsyncStorage / Supabase hydration and accidentally discard a mid-crash
-  // session.
+  const position = resumePosition(currentSession, targets);
+  const { index: currentExerciseIndex, review: isComplete, draft } = position;
+  const skipped = new Set(position.skipped);
+
+  function remember(next: WorkoutPosition) {
+    return !!currentSession && rememberPosition(currentSession.started_at, next);
+  }
+  const timer = useTimer({ rest: position.rest, change: rest => remember({ ...position, rest }) });
+
+  // Load the saved increases early. The last day of a cycle needs them
+  // even if the lifter has never opened the targets preview on this phone.
+  useEffect(() => { increments$.get(); }, []);
+
+  // A slow phone must finish reading the on-device session before anything
+  // can replace it. Give the cloud a chance to return one on a new phone.
   useEffect(() => {
-    // If current_session$ already has a value, we're ready immediately.
-    if (current_session$.get() !== undefined) {
-      setReady(true);
-      return;
-    }
+    if (!localReady || remoteReady || currentSession) return;
+    const id = setTimeout(() => setOfflineWait(true), 2500);
+    return () => clearTimeout(id);
+  }, [localReady, remoteReady, currentSession]);
 
-    let cancelled = false;
-
-    // Watch for session hydration reactively.
-    const dispose = current_session$.onChange(() => {
-      if (!cancelled) {
-        cancelled = true;
-        dispose();
-        setReady(true);
-      }
-    });
-
-    // Safety ceiling: don't wait forever if there truly is no session.
-    const timeout = setTimeout(() => {
-      if (!cancelled) {
-        cancelled = true;
-        dispose();
-        setReady(true);
-      }
-    }, 2000);
-
-    return () => {
-      cancelled = true;
-      dispose();
-      clearTimeout(timeout);
-    };
-  }, []);
-
-  // Start or resume workout on mount
   useEffect(() => {
-    if (!ready || isLoading || !cycleState || hasStartedRef.current) return;
-
-    if (currentSession) {
-      // Resume: find where we left off
-      hasStartedRef.current = true;
-      const first = nextUnfinished(currentSession.exercises, targets, -1);
-      if (first === -1) setIsComplete(true);
-      else setCurrentExerciseIndex(first);
-    } else {
+    if (!localReady || isLoading || !cycleState || hasStartedRef.current) return;
+    if (currentSession) hasStartedRef.current = true;
+    else if (remoteReady || offlineWait) {
       hasStartedRef.current = true;
       startWorkout();
     }
-  }, [ready, isLoading, currentSession, cycleState, targets, startWorkout]);
+  }, [localReady, remoteReady, offlineWait, isLoading, currentSession, cycleState, startWorkout]);
 
   // Elapsed workout time
   useEffect(() => {
     if (!currentSession?.started_at) return;
     const update = () => {
-      const ms = Date.now() - new Date(currentSession.started_at).getTime();
-      const totalSec = Math.floor(ms / 1000);
-      const h = Math.floor(totalSec / 3600);
-      const m = Math.floor((totalSec % 3600) / 60);
-      const s = totalSec % 60;
-      setElapsedTime(
-        h > 0
-          ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
-          : `${m}:${String(s).padStart(2, "0")}`
-      );
+      setElapsedTime(elapsedClock(elapsedSeconds(currentSession.started_at)));
     };
     update();
     const interval = setInterval(update, 1000);
@@ -153,14 +125,17 @@ export default function WorkoutScreen() {
   const currentExercise = exercises[currentExerciseIndex];
   const currentSetIndex = currentExercise?.sets.length ?? 0;
   const totalSets = targets[currentExerciseIndex] ?? 0;
-  const units = profile?.units ?? "lb";
+  const format = useMeasures();
+  const { units, display, store } = format;
   const finishedLift = currentSetIndex >= totalSets;
 
   // Target weight for current exercise
-  const targetWeight =
+  const target =
     currentExercise && cycleState
       ? currentExercise.startingWeight ?? getTargetWeight(currentExercise.key, weights, cycleState, layoff.factor)
       : 0;
+
+  const targetWeight = display(target);
 
   // Is this a PR attempt?  Never while easing back from a layoff — you're
   // rebuilding at reduced load, not chasing a new max.
@@ -174,62 +149,76 @@ export default function WorkoutScreen() {
 
   const exerciseKey = currentExercise?.key;
   const previous = useMemo(
-    () => (exerciseKey ? lastPerformances(history, exerciseKey) : []),
-    [history, exerciseKey]
+    () => (exerciseKey ? lastPerformances(history, exerciseKey).map(row => ({
+      ...row, sets: row.sets.map(set => ({ ...set, weight: display(set.weight) })),
+    })) : []),
+    [history, exerciseKey, display]
   );
 
   const isChinups = currentExercise?.key.startsWith("chinups") ?? false;
   const { rack, calculate, ready: rackReady } = usePlates(units);
   const isBarbell = !isChinups && !currentExercise?.replaces && currentExercise?.type !== "black";
-  const [draft, setDraft] = useState<{ key: string; index: number; load: number } | null>(null);
   const last = currentExercise?.sets[currentSetIndex - 1];
-  const startingLoad = last && !last.failed && last.reps >= currentExercise.reps ? last.weight : targetWeight;
-  const load = draft?.key === exerciseKey && draft?.index === currentSetIndex ? draft.load : startingLoad;
+  const startingLoad = last && !last.failed && last.reps >= currentExercise.reps ? display(last.weight) : targetWeight;
+  const load = draft?.load != null ? display(draft.load) : startingLoad;
+  const reps = draft?.reps ?? currentExercise?.reps ?? 0;
+  function updateDraft(change: { load?: number; reps?: number }) {
+    const fresh = current_session$.get()?.data as CurrentSessionData | undefined;
+    if (!fresh) return;
+    const latest = resumePosition(fresh, targets);
+    const selected = fresh.exercises[latest.index];
+    if (latest.index !== currentExerciseIndex || latest.review || selected?.key !== currentExercise.key ||
+        selected.sets.length !== currentSetIndex) return;
+    remember({ ...latest, draft: {
+      key: currentExercise.key, setIndex: currentSetIndex, ...latest.draft, ...change,
+    } });
+  }
   const warmupSets =
     currentSetIndex === 0 && isBarbell && rackReady ? generateWarmupSets(load, rack.bar, calculate) : [];
   const plan = isBarbell && rackReady ? calculate(load) : null;
   const plates = plan?.available ? formatPlatesPerSide(plan.plates) : "";
   const nextIndex = nextUnfinished(exercises, targets, currentExerciseIndex, skipped);
 
+  function openEditor(slot: number, key?: string) {
+    if (!currentSession) return;
+    const active = currentSession.exercises[slot];
+    const rows = [...(active.earlier ?? []), active].filter(ex => !key || ex.key === key);
+    const original = rows.find(ex => !ex.replaces);
+    const goal = original ? currentSession.attempts?.[original.key] ?? weights[original.key]?.pr : null;
+    setEditing({ startedAt: currentSession.started_at, slot, goal: goal ?? undefined,
+      lifts: rows.map(ex => ({ ...ex, sets: ex.sets.map(s => ({ ...s })) })) });
+  }
+
+  const editor = editing && (
+    <SetEditor lifts={editing.lifts} goal={editing.goal}
+      onClose={() => setEditing(null)}
+      onSave={change => {
+        if (!editLiveSet(editing.startedAt, editing.slot, change, !layoff.active)) return false;
+        setUndo(null);
+        return true;
+      }} />
+  );
+
   function navigateTo(index: number) {
-    if (!exercises[index]) return;
-    if (skipped.has(index)) {
-      const remaining = new Set(skipped);
-      remaining.delete(index);
-      setSkipped(remaining);
-    }
-    setCurrentExerciseIndex(index);
-    setIsComplete(false);
+    if (exercises[index]) remember(openLift(position, index));
   }
 
   function handleSwap(choice: SwapChoice) {
-    if (!swapExercise(currentExerciseIndex, currentExercise.key, choice)) return false;
-    setDraft(null);
+    if (!swapExercise(currentExerciseIndex, currentExercise.key, choice, store)) return false;
     setUndo(null);
     return true;
   }
 
   function moveOn() {
-    if (nextIndex === -1) {
-      timer.dismiss();
-      setIsComplete(true);
-    } else {
-      navigateTo(nextIndex);
-    }
+    remember(advancePosition(position, nextIndex));
   }
 
   function skipExercise() {
-    const before = skipped;
-    setSkipped(new Set(skipped).add(currentExerciseIndex));
+    if (!remember(advancePosition(position, nextIndex, true))) return;
     setUndo({
       message: `Skipped ${currentExercise.name}`,
-      run: () => {
-        setSkipped(before);
-        setCurrentExerciseIndex(currentExerciseIndex);
-        setIsComplete(false);
-      },
+      run: () => remember(position),
     });
-    moveOn();
   }
 
   // Keep the guard on this screen so it also covers transitions between lifts.
@@ -238,9 +227,13 @@ export default function WorkoutScreen() {
     if (!cycleState || !currentExercise || finishedLift) return;
     const now = Date.now();
     if (now - lastTapAt.current < 500) return;
-    if (!logSet(currentExerciseIndex, set, currentSetIndex, currentExercise.key)) return;
+    const weight = store(set.weight, target, last?.weight);
+    const goal = isPrAttempt ? weights[currentExercise.key]?.pr ?? undefined : undefined;
+    const seconds = currentExercise.type === "black"
+      ? (profile?.rest_timer_accessory ?? 90) : (profile?.rest_timer_compound ?? 180);
+    const next = positionAfterSet(position, currentSetIndex + 1 >= totalSets, nextIndex, seconds, now);
+    if (!logSet(currentExerciseIndex, { ...set, weight }, currentSetIndex, currentExercise.key, goal, next)) return;
     lastTapAt.current = now;
-    setDraft(null);
 
     const missed = set.failed || set.reps < currentExercise.reps;
     if (isPrAttempt && set.is_pr && missed) failPr(currentExercise.key);
@@ -248,25 +241,9 @@ export default function WorkoutScreen() {
     setUndo({
       message: `${currentExercise.name} · ${set.weight} ${units} × ${set.reps}${set.failed ? " · Failed" : ""}`,
       run: () => {
-        if (undoLastSet()) {
-          timer.dismiss();
-          lastTapAt.current = 0;
-          setCurrentExerciseIndex(currentExerciseIndex);
-          setIsComplete(false);
-        }
+        if (undoLastSet()) lastTapAt.current = 0;
       },
     });
-
-    const lastSet = currentSetIndex + 1 >= totalSets;
-    if (!lastSet || nextIndex !== -1) {
-      const seconds =
-        currentExercise.type === "black"
-          ? (profile?.rest_timer_accessory ?? 90)
-          : (profile?.rest_timer_compound ?? 180);
-      if (seconds > 0) timer.start(seconds);
-      else timer.dismiss();
-    }
-    if (lastSet) moveOn();
   }
 
   const undoBar = undo && (
@@ -329,14 +306,19 @@ export default function WorkoutScreen() {
     return (
       <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <WorkoutSummary
-          exercises={preview.exercises}
+          exercises={preview.exercises.map(format.lift)}
+          units={units}
+          elapsed={elapsedTime}
+          totalVolume={display(volume(preview.exercises))}
           targets={displayTargets}
           onResume={index => navigateTo(positions[index])}
+          onEdit={index => openEditor(positions[index], completed[index].key)}
           onFinish={handleFinish}
           onDiscard={confirmDiscard}
           isFirstWorkout={history.length === 0}
         />
         {undoBar}
+        {editor}
       </View>
     );
   }
@@ -371,6 +353,7 @@ export default function WorkoutScreen() {
         exercises={exercises}
         targets={targets}
         currentIndex={currentExerciseIndex}
+        skipped={skipped}
         onNavigateTo={navigateTo}
       />
 
@@ -387,19 +370,23 @@ export default function WorkoutScreen() {
           prescription={
             finishedLift
               ? "All sets logged"
-              : `Set ${currentSetIndex + 1}/${totalSets} · ${isChinups ? "+" : ""}${load} ${units} × ${currentExercise.reps}${currentExercise.type === "black" ? "+" : ""}`
+              : `Set ${currentSetIndex + 1}/${totalSets} · ${isChinups ? "+" : ""}${load} ${units} × ${reps}${currentExercise.type === "black" ? "+" : ""}`
           }
           plates={!finishedLift && plates ? `${plates} ${units} per side` : null}
         />
       )}
 
       <SetLogger
-        key={`${currentExercise.key}:${currentSetIndex}:${targetWeight}`}
-        exercise={currentExercise}
+        key={`${currentExercise.key}:${currentSetIndex}:${targetWeight}:${units}`}
+        exercise={format.slot(currentExercise)}
         totalSets={totalSets}
         weight={targetWeight}
         currentWeight={load}
-        setWeight={value => setDraft({ key: currentExercise.key, index: currentSetIndex, load: value })}
+        setWeight={(value, count) => updateDraft({
+          load: store(value, target, last?.weight), ...(count != null ? { reps: count } : {}),
+        })}
+        reps={reps}
+        setReps={value => updateDraft({ reps: value })}
         isBarbell={isBarbell}
         isPrAttempt={isPrAttempt}
         previous={previous}
@@ -409,10 +396,12 @@ export default function WorkoutScreen() {
         onComplete={handleCompleteSet}
         onSwap={handleSwap}
         onSkip={skipExercise}
+        onEdit={() => openEditor(currentExerciseIndex)}
         onNext={moveOn}
         nextExercise={exercises[nextIndex]?.name}
       />
       {undoBar}
+      {editor}
     </View>
   );
 }

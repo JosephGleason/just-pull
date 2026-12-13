@@ -8,6 +8,7 @@ interface ExerciseProgressStripProps {
   exercises: SessionExercise[];
   targets: number[];
   currentIndex: number;
+  skipped: ReadonlySet<number>;
   onNavigateTo: (index: number) => void;
 }
 
@@ -23,12 +24,14 @@ export function ExerciseProgressStrip({
   exercises,
   targets,
   currentIndex,
+  skipped,
   onNavigateTo,
 }: ExerciseProgressStripProps) {
   return (
     <View style={styles.container}>
       {exercises.map((ex, index) => {
         const selected = index === currentIndex;
+        const passed = skipped.has(index);
         const earlier = ex.earlier?.flatMap(movement => movement.sets) ?? [];
         const allSets = [...earlier, ...ex.sets];
         const logged = allSets.length;
@@ -42,7 +45,7 @@ export function ExerciseProgressStrip({
             onPress={() => onNavigateTo(index)}
             activeOpacity={0.7}
             accessibilityRole="button"
-            accessibilityLabel={`${ex.name}, ${logged} of ${target} sets logged${done ? ", complete" : ""}`}
+            accessibilityLabel={`${ex.name}, ${logged} of ${target} sets logged${done ? ", complete" : passed ? ", skipped" : ""}`}
             accessibilityState={{ selected, disabled: selected }}
           >
             <Text
@@ -53,8 +56,7 @@ export function ExerciseProgressStrip({
               {(variation(ex)?.short ?? shortNames[ex.name] ?? ex.name).toUpperCase()}
             </Text>
             <Text style={[styles.count, done && styles.done, selected && styles.dark]}>
-              {done ? "✓ " : ""}
-              {logged}/{target}
+              {passed && !done ? "SKIP" : `${done ? "✓ " : ""}${logged}/${target}`}
             </Text>
             <View style={styles.segments}>
               {Array.from({ length: target }, (_, i) => (

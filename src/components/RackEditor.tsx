@@ -76,7 +76,7 @@ function RackForm({ units, onClose }: Props) {
       <View style={ui.row}>
         <View style={{ flex: 1 }}>
           <Text style={ui.body}>Empty bar</Text>
-          <Text style={ui.detail}>Saved on this phone for {units}.</Text>
+          <Text style={ui.detail}>Syncs to your account. Each unit has its own rack.</Text>
         </View>
         <TextInput style={[ui.input, styles.number]} accessibilityLabel={`Bar weight in ${units}`}
           keyboardType="decimal-pad" value={bar} onChangeText={setBar} selectTextOnFocus editable={!busy} />

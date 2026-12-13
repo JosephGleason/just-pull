@@ -21,13 +21,16 @@ interface SetLoggerProps {
   isPrAttempt: boolean;
   previous: PreviousLift[];
   units: Units;
+  reps: number;
+  setReps: (reps: number) => void;
   currentWeight: number;
-  setWeight: (value: number) => void;
+  setWeight: (value: number, reps?: number) => void;
   isBarbell: boolean;
   isChinups: boolean;
   warmupSets: WarmupSet[];
   onComplete: (set: SetLog) => void;
   onSkip: () => void;
+  onEdit: () => void;
   onNext: () => void;
   nextExercise?: string;
 }
@@ -103,6 +106,8 @@ export function SetLogger({
   weight,
   currentWeight,
   setWeight,
+  reps,
+  setReps,
   isBarbell,
   isPrAttempt,
   previous,
@@ -113,12 +118,12 @@ export function SetLogger({
   onSkip,
   onSwap,
   onNext,
+  onEdit,
   nextExercise,
 }: SetLoggerProps) {
   const { calculate, ready: rackReady } = usePlates(units);
   const plan = isBarbell && rackReady ? calculate(currentWeight) : null;
   const [confirmation, setConfirmation] = useState<SetLog | null>(null);
-  const [reps, setReps] = useState(exercise.reps);
   const [showPlates, setShowPlates] = useState(false);
   const [showWarmup, setShowWarmup] = useState(false);
   const [space, setSpace] = useState(500);
@@ -134,6 +139,12 @@ export function SetLogger({
   const weightDelta = Number((currentWeight - weight).toFixed(2));
   const paired = variation(exercise)?.equipment === "Dumbbells";
   const loadLabel = isChinups ? "ADDED" : paired ? "BOTH" : "WEIGHT";
+  const editButton = (sets.length > 0 || kept > 0) && (
+    <TouchableOpacity onPress={onEdit} style={styles.warmup}
+      accessibilityRole="button" accessibilityLabel="Edit logged sets">
+      <Text style={styles.link}>EDIT SETS ›</Text>
+    </TouchableOpacity>
+  );
   const plateButton = !isChinups && !exercise.replaces && (
     <TouchableOpacity
       onPress={() => setShowPlates(true)}
@@ -168,6 +179,7 @@ export function SetLogger({
           <Text style={[styles.meta, styles.success]}>
             {sets.length + kept} OF {totalSets + kept} SETS LOGGED
           </Text>
+          {editButton}
           {exercise.earlier?.map(row => (
             <View key={row.key} style={styles.earlier}>
               <Text style={styles.meta}>{row.name.toUpperCase()}</Text>
@@ -238,6 +250,7 @@ export function SetLogger({
         <PinnedNote lift={exercise} />
         <View style={styles.links}>
           <LiftHistory exercise={exercise} previous={previous} units={units} short={tight} />
+          {editButton}
           {warmupSets.length > 0 && (
             <TouchableOpacity
               style={styles.warmup}
@@ -371,8 +384,7 @@ export function SetLogger({
           onClose={() => setConfirmation(null)}>
           <Text style={ui.body}>Your saved bar and plates can’t make this weight. Pick another load, or confirm what you actually lifted.</Text>
           <NearbyLoads plan={calculate(confirmation.weight)} units={units} onSelect={value => {
-            setWeight(value);
-            setReps(confirmation.reps);
+            setWeight(value, confirmation.reps);
             setConfirmation(null);
           }} />
           <TouchableOpacity style={ui.secondary} accessibilityRole="button" onPress={() => {

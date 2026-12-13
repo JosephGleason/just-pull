@@ -22,13 +22,14 @@ import { useGym } from "../../src/hooks/useGym";
 import { signOut, auth$ } from "../../src/lib/auth";
 import { supabase } from "../../src/lib/supabase";
 import { ALL_EXERCISE_KEYS } from "../../src/program";
+import { GymBackupStatus } from "../../src/components/GymBackupStatus";
+import { useMeasures } from "../../src/hooks/useMeasures";
 import { calculateNutrition } from "../../src/hooks/useNutrition";
 import {
   ProfileRow,
   CycleStateInput,
   ExerciseWeightInput,
   NutritionInput,
-  IncrementRow,
   BodyLogRow,
   ActivityLevel,
   Goal,
@@ -36,7 +37,7 @@ import {
   WeekNumber,
   TrainingDay,
 } from "../../src/types";
-import { colors, fonts, typography, spacing } from "../../src/theme";
+import { colors, fonts, spacing } from "../../src/theme";
 import { formatTime } from "../../src/utils/date";
 
 // --- helpers ----------------------------------------------------------------
@@ -50,15 +51,6 @@ function keyToDisplayName(key: string): string {
     .map((w) => w[0].toUpperCase() + w.slice(1))
     .join(" ");
   return `${displayName} (${repsPart} rep)`;
-}
-
-function formatBodyDate(iso: string): string {
-  const [year, month, day] = iso.split("-").map(Number);
-  const months = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-  ];
-  return `${months[month - 1]} ${day}, ${year}`;
 }
 
 // --- FORGE section components ------------------------------------------------
@@ -251,7 +243,7 @@ function PickerModal<T extends string>({
 interface BodyLogModalProps {
   visible: boolean;
   units: Units;
-  lastEntry: BodyLogRow | null;
+  lastEntry: Pick<BodyLogRow, "weight" | "body_fat_percent"> | null;
   onSave: (weight: number, body_fat_percent: number) => void;
   onCancel: () => void;
 }
@@ -263,20 +255,21 @@ function BodyLogModal({
   onSave,
   onCancel,
 }: BodyLogModalProps) {
+  const { display } = useMeasures();
   const [weightVal, setWeightVal] = useState("");
   const [bfVal, setBfVal] = useState("");
 
   React.useEffect(() => {
     if (visible) {
-      setWeightVal(lastEntry ? String(lastEntry.weight) : "");
+      setWeightVal(lastEntry ? String(display(lastEntry.weight)) : "");
       setBfVal(lastEntry ? String(lastEntry.body_fat_percent) : "");
     }
-  }, [visible, lastEntry]);
+  }, [visible, lastEntry, display]);
 
   function handleSave() {
-    const parsedWeight = parseFloat(weightVal);
+    const parsedWeight = Number(weightVal.trim().replace(",", "."));
     const parsedBf = parseFloat(bfVal);
-    if (isNaN(parsedWeight) || parsedWeight <= 0) {
+    if (!Number.isFinite(parsedWeight) || parsedWeight <= 0) {
       Alert.alert("Invalid", "Please enter a valid body weight.");
       return;
     }
@@ -345,13 +338,14 @@ function BodyLogModal({
 
 export default function SettingsScreen() {
   const { gym, status: gymStatus, store: gymStore } = useGym();
+  const { units, base, display, store, height } = useMeasures();
   const insets = useSafeAreaInsets();
   const profile = useSelector(profile$) as ProfileRow | undefined;
   const cycleState = (useSelector(cycle_state$) ?? null) as CycleStateInput | null;
   const weights = (useSelector(weights$) ?? {}) as Record<string, ExerciseWeightInput>;
-  const incrementsRecord = (useSelector(increments$) ?? {}) as Record<string, IncrementRow>;
-  const nutritionData = (useSelector(nutrition$) ?? null) as NutritionInput | null;
-  const bodyLogRecord = (useSelector(body_log$) ?? {}) as Record<string, BodyLogRow>;
+  const nutritionRow = useSelector(nutrition$) as NutritionInput | undefined;
+  const nutritionData = nutritionRow?.weight && nutritionRow?.height ? nutritionRow : null;
+  const bodyLogRecord = useSelector(body_log$) as Record<string, BodyLogRow> | undefined;
   const isLoading = !profile;
 
   // -- modal state --
@@ -383,15 +377,15 @@ export default function SettingsScreen() {
   const [showNutritionModal, setShowNutritionModal] = useState(false);
   const [lastSavedBodyLog, setLastSavedBodyLog] = useState<{ weight: number; body_fat_percent: number } | null>(null);
   const bodyLog: BodyLogRow[] = useMemo(() =>
-    Object.values(bodyLogRecord).sort((a, b) => a.date.localeCompare(b.date)),
+    Object.values(bodyLogRecord ?? {}).sort((a, b) => a.date.localeCompare(b.date)),
     [bodyLogRecord]
   );
 
   // -- nutrition local state (for the form) --
   const defaultNutrition: NutritionInput = {
     age: 30,
-    weight: 180,
-    height: 70,
+    weight: base === "kg" ? 82 : 180,
+    height: base === "kg" ? 178 : 70,
     sex: "male",
     activity_level: "moderate",
     goal: "maintain",
@@ -498,41 +492,18 @@ export default function SettingsScreen() {
   function handleEditWeight(key: string) {
     const current = weights[key]?.working ?? 0;
     openEdit(
-      `Working Weight — ${keyToDisplayName(key)}`,
-      String(current),
+      `${keyToDisplayName(key)} · ${units.toUpperCase()}`,
+      String(display(current)),
       (val) => {
-        const num = parseFloat(val);
-        if (isNaN(num) || num < 0) {
+        const num = Number(val.trim().replace(",", "."));
+        if (!val.trim() || !Number.isFinite(num) || num < 0) {
           Alert.alert("Invalid", "Please enter a positive number.");
           return;
         }
         const existing = weights[key];
         weights$[key].set({
           ...(existing ?? { exercise_key: key, pr: null, pr_status: null, fail_count: 0 }),
-          working: num,
-          user_id: auth$.uid.get(),
-        } as any);
-        closeEdit();
-      }
-    );
-  }
-
-  // Increments
-  function handleEditIncrement(key: string) {
-    const current = incrementsRecord[key]?.increment ?? 5;
-    openEdit(
-      `Increment — ${keyToDisplayName(key)}`,
-      String(current),
-      (val) => {
-        const num = parseFloat(val);
-        if (isNaN(num) || num <= 0) {
-          Alert.alert("Invalid", "Please enter a positive number.");
-          return;
-        }
-        const existing = incrementsRecord[key];
-        increments$[key].set({
-          ...(existing ?? { exercise_key: key }),
-          increment: num,
+          working: store(num, current),
           user_id: auth$.uid.get(),
         } as any);
         closeEdit();
@@ -556,8 +527,14 @@ export default function SettingsScreen() {
   }
 
   // Units
-  function handleUnitsChange(units: Units) {
-    profile$.units.set(units);
+  async function handleUnitsChange(next: Units) {
+    try {
+      if (gymStatus !== "ready") await gymStore.load();
+      await gymStore.saveUnits(next);
+      setShowRack(false);
+    } catch {
+      Alert.alert("Couldn’t change units", "Your weights are unchanged. Try again in a moment.");
+    }
   }
 
   // Cycle state
@@ -596,7 +573,10 @@ export default function SettingsScreen() {
     field: K,
     value: NutritionInput[K]
   ) {
-    setNutritionForm((prev) => ({ ...prev, [field]: value }));
+    const next = { ...nutritionForm, [field]: value };
+    setNutritionForm(next);
+    // The first change after skipping setup must create a complete row.
+    nutrition$.set({ ...nutrition$.get(), ...next, id: auth$.uid.get() } as any);
   }
 
   function handleClearNutrition() {
@@ -659,8 +639,9 @@ export default function SettingsScreen() {
             Alert.alert("Warning", "Some data could not be deleted from the server. Please try again with a network connection.");
             return;
           }
-          await supabase.from("profiles").update({ onboarding_complete: false }).eq("id", uid);
           await gymStore.clear();
+          const { error } = await supabase.from("profiles").update({ onboarding_complete: false }).eq("id", uid);
+          if (error) throw error;
         }
         // Sign out first so auth$.uid is null and the sync gate is closed
         // before we reset the in-memory observables (otherwise resetting the
@@ -752,13 +733,13 @@ export default function SettingsScreen() {
         <View>
           <SettingsRow
             label="BODYWEIGHT"
-            value={latestBodyLog ? `${latestBodyLog.weight} ${safeProfile.units.toUpperCase()}` : `— ${safeProfile.units.toUpperCase()}`}
+            value={latestBodyLog ? `${display(latestBodyLog.weight)} ${units.toUpperCase()}` : `— ${units.toUpperCase()}`}
             onPress={() => setBodyLogModalVisible(true)}
           />
           <SettingsRow
             label="UNITS"
-            value={safeProfile.units === "lb" ? "IMPERIAL" : "METRIC"}
-            onPress={() => handleUnitsChange(safeProfile.units === "lb" ? "kg" : "lb")}
+            value={units === "lb" ? "IMPERIAL" : "METRIC"}
+            onPress={() => handleUnitsChange(units === "lb" ? "kg" : "lb")}
           />
         </View>
 
@@ -767,10 +748,11 @@ export default function SettingsScreen() {
         <View>
           <SettingsRow
             label="GYM PLATES"
-            value={gymStatus === "ready" ? `${gym.racks[safeProfile.units].bar} ${safeProfile.units.toUpperCase()} BAR ›` : "OPEN ›"}
+            value={gymStatus === "ready" ? `${gym.racks[units].bar} ${units.toUpperCase()} BAR ›` : "OPEN ›"}
             onPress={() => setShowRack(true)}
           />
-          {showRack && <RackEditor units={safeProfile.units} onClose={() => setShowRack(false)} />}
+          {showRack && <RackEditor units={units} onClose={() => setShowRack(false)} />}
+          <GymBackupStatus />
           <SettingsRow
             label="CURRENT CYCLE"
             value={`${safeCycleState.cycle_number} · WK ${safeCycleState.week_number}/${totalWeeks}`}
@@ -807,7 +789,7 @@ export default function SettingsScreen() {
             <>
               <SettingsRow
                 label="CALORIES"
-                value={`${calculateNutrition(nutritionForm, safeProfile.units).calories} KCAL`}
+                value={`${nutritionPreview.calories} KCAL`}
                 onPress={() => setShowNutritionModal(true)}
               />
               <SettingsRow
@@ -824,7 +806,6 @@ export default function SettingsScreen() {
                     nutritionForm.goal,
                     (v) => {
                       updateNutritionField("goal", v as Goal);
-                      nutrition$.goal.set(v as Goal);
                       closePicker();
                     }
                   )
@@ -846,7 +827,6 @@ export default function SettingsScreen() {
                     nutritionForm.activity_level,
                     (v) => {
                       updateNutritionField("activity_level", v as ActivityLevel);
-                      nutrition$.activity_level.set(v as ActivityLevel);
                       closePicker();
                     }
                   )
@@ -931,9 +911,10 @@ export default function SettingsScreen() {
       {/* Body Log Modal */}
       <BodyLogModal
         visible={bodyLogModalVisible}
-        units={safeProfile.units}
-        lastEntry={bodyLog.length > 0 ? bodyLog[bodyLog.length - 1] : null}
-        onSave={(weight, bf) => {
+        units={units}
+        lastEntry={latestBodyLog}
+        onSave={(entered, bf) => {
+          const weight = store(entered, latestBodyLog?.weight);
           const id = Crypto.randomUUID();
           body_log$[id].set({
             id,
@@ -945,8 +926,7 @@ export default function SettingsScreen() {
           setLastSavedBodyLog({ weight, body_fat_percent: bf });
           // Sync bodyweight to nutrition so TDEE recalculates
           const currentNutrition = nutrition$.get();
-          if (currentNutrition) {
-            nutrition$.weight.set(weight);
+          if (currentNutrition?.age && currentNutrition.height) {
             updateNutritionField("weight", weight);
           }
           setBodyLogModalVisible(false);
@@ -969,7 +949,7 @@ export default function SettingsScreen() {
                 <SettingsRow
                   key={key}
                   label={keyToDisplayName(key)}
-                  value={`${weights[key]?.working ?? "—"} ${safeProfile.units.toUpperCase()}`}
+                  value={`${weights[key] ? display(weights[key].working) : "—"} ${units.toUpperCase()}`}
                   onPress={() => {
                     pendingModalActionRef.current = () => handleEditWeight(key);
                     setShowWeightsModal(false);
@@ -1007,37 +987,36 @@ export default function SettingsScreen() {
                 onPress={() => {
                   closeNutritionThen(() => openEdit("Age (years)", String(nutritionForm.age), (v) => {
                     const n = parseInt(v, 10);
-                    if (!isNaN(n) && n > 0) {
+                    if (Number.isFinite(n) && n > 0) {
                       updateNutritionField("age", n);
-                      nutrition$.age.set(n);
                     }
                     closeEdit();
                   }));
                 }}
               />
               <SettingsRow
-                label={`WEIGHT (${safeProfile.units.toUpperCase()})`}
-                value={String(nutritionForm.weight)}
+                label={`WEIGHT (${units.toUpperCase()})`}
+                value={String(display(nutritionForm.weight))}
                 onPress={() => {
-                  closeNutritionThen(() => openEdit(`Body Weight (${safeProfile.units})`, String(nutritionForm.weight), (v) => {
-                    const n = parseFloat(v);
-                    if (!isNaN(n) && n > 0) {
-                      updateNutritionField("weight", n);
-                      nutrition$.weight.set(n);
+                  closeNutritionThen(() => openEdit(`Body Weight (${units})`, String(display(nutritionForm.weight)), (v) => {
+                    const n = Number(v.trim().replace(",", "."));
+                    if (Number.isFinite(n) && n > 0) {
+                      const weight = store(n, nutritionForm.weight);
+                      updateNutritionField("weight", weight);
                     }
                     closeEdit();
                   }));
                 }}
               />
               <SettingsRow
-                label={`HEIGHT (${safeProfile.units === "lb" ? "IN" : "CM"})`}
-                value={String(nutritionForm.height)}
+                label={`HEIGHT (${units === "lb" ? "IN" : "CM"})`}
+                value={String(height.display(nutritionForm.height))}
                 onPress={() => {
-                  closeNutritionThen(() => openEdit(`Height (${safeProfile.units === "lb" ? "inches" : "cm"})`, String(nutritionForm.height), (v) => {
-                    const n = parseFloat(v);
-                    if (!isNaN(n) && n > 0) {
-                      updateNutritionField("height", n);
-                      nutrition$.height.set(n);
+                  closeNutritionThen(() => openEdit(`Height (${units === "lb" ? "inches" : "cm"})`, String(height.display(nutritionForm.height)), (v) => {
+                    const n = Number(v.trim().replace(",", "."));
+                    if (Number.isFinite(n) && n > 0) {
+                      const storedHeight = height.store(n, nutritionForm.height);
+                      updateNutritionField("height", storedHeight);
                     }
                     closeEdit();
                   }));
@@ -1056,7 +1035,6 @@ export default function SettingsScreen() {
                     nutritionForm.sex,
                     (v) => {
                       updateNutritionField("sex", v as "male" | "female");
-                      nutrition$.sex.set(v as "male" | "female");
                       closePicker();
                     }
                   ));

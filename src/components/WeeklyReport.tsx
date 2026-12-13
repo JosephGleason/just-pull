@@ -1,8 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { useSelector } from "@legendapp/state/react";
+import { useMeasures } from "../hooks/useMeasures";
 import { useToday, useWorkoutHistory } from "../hooks/useWorkoutHistory";
-import { profile$ } from "../lib/store";
 import { colors, fonts, forgeStyles } from "../theme";
 import { weeklyReport } from "../weeklyReport";
 
@@ -19,7 +18,7 @@ function dateLabel(key: string, year: boolean) {
 export function WeeklyReport() {
   const history = useWorkoutHistory();
   const today = useToday();
-  const units = useSelector(profile$.units) ?? "lb";
+  const { units, display } = useMeasures();
   const [offset, setOffset] = useState(0);
   const report = useMemo(() => weeklyReport(history, today, offset), [history, today, offset]);
   const { current, previous, start, end, priorStart, priorThrough, strength } = report;
@@ -86,10 +85,10 @@ export function WeeklyReport() {
         <View style={styles.block}>
           <Text style={forgeStyles.fLabel}>VOLUME · {String(units).toUpperCase()} LIFTED</Text>
           <View style={styles.headline}>
-            <Text style={styles.volume} adjustsFontSizeToFit numberOfLines={1}>{number(current.volume)}</Text>
+            <Text style={styles.volume} adjustsFontSizeToFit numberOfLines={1}>{number(display(current.volume))}</Text>
             {compare && <View style={styles.side}>
-              <Text style={styles.delta}>{signed(current.volume - previous.volume)} {units}</Text>
-              <Text style={styles.detail}>vs {number(previous.volume)} {units}</Text>
+              <Text style={styles.delta}>{signed(display(current.volume - previous.volume))} {units}</Text>
+              <Text style={styles.detail}>vs {number(display(previous.volume))} {units}</Text>
             </View>}
           </View>
           <View style={styles.totals}>
@@ -119,9 +118,9 @@ export function WeeklyReport() {
           {strength.map(lift => (
             <View style={styles.row} key={lift.key}>
               <Text style={styles.name}>{lift.name} ×{lift.reps}</Text>
-              <Text style={styles.value}>{lift.key.startsWith("chinups") ? "+" : ""}{number(lift.weight)} {units}</Text>
+              <Text style={styles.value}>{lift.key.startsWith("chinups") ? "+" : ""}{number(display(lift.weight))} {units}</Text>
               <Text style={[styles.change, (lift.delta ?? 0) > 0 && styles.positive]}>
-                {lift.delta === null ? "—" : lift.delta === 0 ? "Same" : signed(lift.delta)}
+                {lift.delta === null ? "—" : lift.delta === 0 ? "Same" : signed(display(lift.delta))}
               </Text>
             </View>
           ))}

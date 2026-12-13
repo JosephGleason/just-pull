@@ -27,7 +27,7 @@ export function GymSheet({ label, title, onClose, children, busy, footer }: Shee
         <View style={[ui.sheet, { paddingBottom: insets.bottom + 8 }]}>
           <View style={ui.header}>
             <View style={{ flex: 1 }}>
-              <Text style={ui.caption}>{label}</Text>
+              <Text style={ui.caption}>{label.toUpperCase()}</Text>
               <Text style={ui.title} numberOfLines={2} adjustsFontSizeToFit>{title.toUpperCase()}</Text>
             </View>
             <Pressable style={ui.close} disabled={busy} onPress={onClose}

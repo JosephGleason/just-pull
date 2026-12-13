@@ -102,6 +102,11 @@ export interface ExerciseLog {
   // The key stays specific to the movement performed. This reference only
   // identifies which scheduled exercise supplied the rep and set targets.
   replaces?: string;
+  // Remember the prescription as it was at save time. Future program changes
+  // must not affect whether a correction earns a record.
+  session_started_at?: string;
+  planned_sets?: number;
+  program_goal?: number;
 }
 
 export interface SessionExercise extends ExerciseLog {
@@ -110,12 +115,24 @@ export interface SessionExercise extends ExerciseLog {
   startingWeight?: number;
 }
 
+export type RestDeadline = { endAt: number; totalDuration: number };
+
+export interface WorkoutPosition {
+  index: number;
+  skipped: number[];
+  review: boolean;
+  rest?: RestDeadline;
+  draft?: { key: string; setIndex: number; load?: number; reps?: number };
+}
+
 export interface CurrentSessionData {
   started_at: string;
   day: TrainingDay;
   week: WeekNumber;
   cycle: number;
   exercises: SessionExercise[];
+  attempts?: Record<string, number>;
+  position?: WorkoutPosition;
 }
 export interface CurrentSessionRow extends DbRow {
   data: CurrentSessionData;

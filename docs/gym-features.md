@@ -10,7 +10,9 @@
 
 ## How the data stays separate
 
-Notes and racks use on-device storage per signed-in account. They survive a restart and a normal sign-out. **Export Data** includes both, along with workout data. Treat that file as personal. Clearing app storage or uninstalling can remove these preferences. The workout backup indicator covers workout history and the current session. It does not verify these local preferences.
+Your setup notes, display units and both racks are saved on this phone and backed up to your signed-in account. Check **≡ → Gym Backup** before changing phones. Wait for **Backed up**, or **No changes** if you have no custom settings. The separate workout indicator covers workouts and the current session.
+
+**Export Data** includes local gym settings. Treat the file as personal. Uninstalling or clearing phone storage can erase changes that have yet to reach your account. See [Workout reliability](workout-reliability.md) for recovery, account storage limits and privacy.
 
 Sessions keep the original training day and rep targets. A substitute has its own exercise key and a reference to the scheduled lift. The program uses that reference for planned sets and the existing muscle-group estimate. Weights, previous sets, lift history and records look up the exercise actually performed.
 

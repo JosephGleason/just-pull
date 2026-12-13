@@ -357,3 +357,133 @@ describe("temporary exercise changes", () => {
     expect(weights$.get().deadlift_4.pr_status).toBe("pending");
   });
 });
+
+describe("changing a logged set", () => {
+  beforeEach(seed);
+
+  const edit = (r: WorkoutApi, index: number, reps: number, weight: number, failed = false) => {
+    const data = current_session$.get().data;
+    const row = data.exercises[0];
+    const lift = row.earlier?.[0] ?? row;
+    return r.editLiveSet(data.started_at, 0, { key: lift.key, index, original: lift.sets[index], weight, reps, failed }, true);
+  };
+
+  it("changes the first set after a restart and gives credit for the full corrected lift", () => {
+    const r = renderWorkout().current;
+    r.startWorkout();
+    r.logSet(0, prFailSet);
+    r.failPr("deadlift_4");
+    for (let i = 0; i < 3; i++) r.logSet(0, { ...goodSet, weight: 235, reps: 5 + i });
+    const again = renderWorkout().current;
+    expect(edit(again, 0, 4, 235)).toBe(true);
+    expect(weights$.deadlift_4.get().pr_status).toBe("pending");
+    expect(again.finishWorkout()?.wins).toHaveLength(1);
+    const ex = workouts$.get()["test-uuid"].exercises[0];
+    expect(ex.sets.map((s: SetLog) => s.reps)).toEqual([4, 5, 6, 7]);
+    expect(ex.sets.filter((s: SetLog) => s.is_pr)).toHaveLength(1);
+    expect(ex.program_goal).toBe(235);
+    expect(weights$.deadlift_4.get().pr_status).toBe("succeeded");
+  });
+
+  it("retroactive failure clears undo and rolls back on discard after a restart", () => {
+    const r = renderWorkout().current;
+    r.startWorkout();
+    r.logSet(0, { ...goodSet, is_pr: true, weight: 235 });
+    r.logSet(0, { ...goodSet, is_pr: true, weight: 235 });
+    expect(edit(r, 0, 0, 235, true)).toBe(true);
+    expect(weights$.deadlift_4.get().pr_status).toBe("failed");
+    expect(r.undoLastSet()).toBe(false);
+    renderWorkout().current.discardWorkout();
+    expect(weights$.deadlift_4.get().pr_status).toBe("pending");
+  });
+
+  it("corrects the original lift after a swap without changing the replacement", () => {
+    const r = renderWorkout().current;
+    r.startWorkout();
+    r.logSet(0, prFailSet);
+    r.failPr("deadlift_4");
+    r.swapExercise(0, "deadlift_4", { key: "swap_db_deadlift_4", weight: 135 });
+    r.logSet(0, { ...goodSet, weight: 135 });
+    expect(edit(r, 0, 4, 235)).toBe(true);
+    expect(weights$.deadlift_4.get().pr_status).toBe("pending");
+    expect(current_session$.get().data.exercises[0].sets[0].weight).toBe(135);
+    expect(r.finishWorkout()?.wins).toEqual([]);
+    const saved = workouts$.get()["test-uuid"].exercises;
+    expect(saved[0].sets[0]).toMatchObject({ weight: 235, reps: 4, failed: false, is_pr: false });
+    expect(saved[1].sets[0].weight).toBe(135);
+  });
+
+  it("rejects wrong workout, stale, negative, blank and invalid values", () => {
+    const r = renderWorkout().current;
+    r.startWorkout();
+    r.logSet(0, goodSet);
+    const change = { key: "deadlift_4", index: 0, original: goodSet, reps: 6, weight: 205, failed: false };
+    const { started_at } = current_session$.get().data;
+    expect(r.editLiveSet("different", 0, change, true)).toBe(false);
+    expect(r.editLiveSet(started_at, 8, change, true)).toBe(false);
+    for (const invalid of [{ reps: -1 }, { reps: 0 }, { weight: -1 }, { weight: NaN }, { reps: 0.5 }]) {
+      expect(r.editLiveSet(started_at, 0, { ...change, ...invalid }, true)).toBe(false);
+    }
+    expect(r.editLiveSet(started_at, 0, change, true)).toBe(true);
+    expect(r.editLiveSet(started_at, 0, change, true)).toBe(false);
+    expect(current_session$.get().data.exercises[0].sets[0].weight).toBe(205);
+    r.discardWorkout();
+    expect(r.editLiveSet(started_at, 0, change, true)).toBe(false);
+    expect(current_session$.get()).toBeNull();
+  });
+
+  it("keeps a previous miss and an easier return plan separate from new attempts", () => {
+    const r = renderWorkout().current;
+    weights$.deadlift_4.set({ ...weights$.deadlift_4.get(), pr_status: "failed" });
+    r.startWorkout();
+    r.logSet(0, goodSet);
+    expect(edit(r, 0, 5, 245)).toBe(true);
+    expect(current_session$.get().data.exercises[0].sets[0].is_pr).toBe(false);
+    expect(weights$.deadlift_4.get().pr_status).toBe("failed");
+    r.discardWorkout();
+    seed();
+    r.startWorkout();
+    r.logSet(0, goodSet);
+    expect(r.editLiveSet(current_session$.get().data.started_at, 0,
+      { key: "deadlift_4", index: 0, original: goodSet, weight: 250, reps: 4, failed: false }, false)).toBe(true);
+    expect(current_session$.get().data.exercises[0].sets[0].is_pr).toBe(false);
+  });
+});
+
+test("navigation saves with the set and a late timer change cannot recreate a finished session", () => {
+  seed();
+  const r = renderWorkout().current;
+  r.startWorkout();
+  const start = current_session$.get().data.started_at;
+  const before = { index: 2, skipped: [1], review: false };
+  expect(r.rememberPosition(start, before)).toBe(true);
+  const later = { ...before, rest: { endAt: Date.now() + 60_000, totalDuration: 60 } };
+  r.logSet(2, goodSet, 0, "bb_rows_4", undefined, later);
+  expect(current_session$.get().data.position).toEqual(later);
+  r.undoLastSet();
+  expect(current_session$.get().data.position).toEqual(before);
+  expect(r.rememberPosition("stale", later)).toBe(false);
+  r.logSet(2, goodSet, 0, "bb_rows_4", undefined, later);
+  r.finishWorkout();
+  expect(r.rememberPosition(start, later)).toBe(false);
+  expect(current_session$.get()).toBeNull();
+  expect(JSON.stringify(workouts$.get())).not.toContain("endAt");
+});
+
+test("a resumed workout keeps its real start through upload and a History correction", () => {
+  seed();
+  const r = renderWorkout().current;
+  r.startWorkout();
+  const start = new Date(Date.now() - 2689000).toISOString();
+  current_session$.data.set({ ...current_session$.get().data, started_at: start });
+  r.logSet(0, goodSet);
+  renderWorkout().current.finishWorkout();
+  const { workoutSeconds } = jest.requireActual("../utils/date");
+  const { editSavedSet } = jest.requireActual("../hooks/useWorkout");
+  const row = () => workouts$.get()["test-uuid"];
+  expect(row().created_at).toBeUndefined();
+  expect(workoutSeconds(row())).toBe(2689);
+  expect(editSavedSet(row().id, { key: "deadlift_4", index: 0, original: goodSet, weight: 210, reps: 4, failed: false })).toBe(true);
+  expect(row().exercises[0].sets[0].weight).toBe(210);
+  expect(workoutSeconds(row())).toBe(2689);
+});

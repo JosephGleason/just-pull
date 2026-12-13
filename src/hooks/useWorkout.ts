@@ -2,12 +2,13 @@ import { useRef } from "react";
 import * as Crypto from "expo-crypto";
 import * as Haptics from "expo-haptics";
 import { batch } from "@legendapp/state";
-import { CurrentSessionData, ExerciseLog, SessionExercise, SetLog, WorkoutLogInput, ProgramExercise, ExerciseWeightInput, CycleStateInput } from "../types";
+import { CurrentSessionData, WorkoutPosition, ExerciseLog, SessionExercise, SetLog, WorkoutLogInput, WorkoutLogRow, ProgramExercise, ExerciseWeightInput, CycleStateInput } from "../types";
 import { getProgramDay, getSetsForWeek } from "../program";
 import { changeMovement, earlierCount, type SwapChoice } from "../swaps";
 import { reviewExercises, getSetTargets } from "../workoutProgress";
 import { advanceCycleState, resetPrsForNewCycle } from "./useCycleState";
 import { weights$, cycle_state$, current_session$, increments$, workouts$ } from "../lib/store";
+import { correctLiveSet, correctSavedSet, type SetChange } from "../setCorrections";
 import { workoutRecords } from "../records";
 import { localDay } from "../utils/date";
 import { auth$ } from "../lib/auth";
@@ -51,6 +52,13 @@ export function buildSessionExercises(
   return exercises;
 }
 
+function ownSession(startedAt?: string) {
+  const row = current_session$.get();
+  if (!row?.data || !row.id || row.id !== auth$.uid.get()) return;
+  if (startedAt && new Date(row.data.started_at).getTime() !== new Date(startedAt).getTime()) return;
+  return row;
+}
+
 export function useWorkout() {
   const lastSessionSnapshotRef = useRef<CurrentSessionData | null>(null);
   // weights$ snapshots so a mid-session failPr write can be rolled back:
@@ -61,7 +69,7 @@ export function useWorkout() {
 
   const startWorkout = () => {
     const cycleState = cycle_state$.get();
-    if (!cycleState) return;
+    if (!cycleState || cycleState.id !== auth$.uid.get() || current_session$.get()?.data) return;
 
     const currentWeights = weights$.get() ?? {};
     sessionStartWeightsRef.current = { ...currentWeights };
@@ -76,8 +84,17 @@ export function useWorkout() {
     current_session$.set({ id: (cycleState as any).id, data: sessionData } as any);
   };
 
-  const swapExercise = (index: number, expectedKey: string, choice: SwapChoice): boolean => {
-    const session = current_session$.get()?.data as CurrentSessionData | undefined;
+  function rememberPosition(startedAt: string, position: WorkoutPosition) {
+    const active = ownSession(startedAt);
+    if (!active) return false;
+    current_session$.data.set({ ...active.data, position });
+    return true;
+  }
+
+  const swapExercise = (
+    index: number, expectedKey: string, choice: SwapChoice, store?: (value: number) => number,
+  ): boolean => {
+    const session = ownSession()?.data as CurrentSessionData | undefined;
     const cycle = cycle_state$.get();
     if (!session || !cycle) return false;
     const active = session.exercises[index];
@@ -85,16 +102,25 @@ export function useWorkout() {
         active.sets.length >= getSetTargets(session, cycle.is_deload)[index]) return false;
     const changed = changeMovement(active, choice);
     if (!changed) return false;
+    // Validate the typed load in the selected units before converting. A
+    // returning movement already has its original weight in storage units.
+    if (store && changed.startingWeight != null && !changed.sets.length) {
+      changed.startingWeight = store(changed.startingWeight);
+    }
     const exercises = session.exercises.map((ex, i) => i === index ? changed : ex);
-    current_session$.data.set({ ...session, exercises });
+    const position = session.position && { ...session.position, draft: undefined };
+    current_session$.data.set({ ...session, exercises, position });
     // An undo snapshot from a previous movement could erase the swap.
     lastSessionSnapshotRef.current = null;
     lastWeightsSnapshotRef.current = null;
     return true;
   };
 
-  const logSet = (exerciseIndex: number, set: SetLog, expectedIndex?: number, expectedKey?: string): boolean => {
-    const currentData = current_session$.get()?.data as CurrentSessionData | undefined;
+  const logSet = (
+    exerciseIndex: number, set: SetLog, expectedIndex?: number, expectedKey?: string, goal?: number,
+    position?: WorkoutPosition,
+  ): boolean => {
+    const currentData = ownSession()?.data as CurrentSessionData | undefined;
     const cycle = cycle_state$.get();
     if (!currentData || !cycle) return false;
     const exercise = currentData.exercises[exerciseIndex];
@@ -103,7 +129,8 @@ export function useWorkout() {
     // Never turn navigation, a stale screen or an extra tap into another set.
     if (expectedIndex !== undefined && expectedIndex !== exercise.sets.length) return false;
     const limit = getSetTargets(currentData, cycle.is_deload)[exerciseIndex];
-    if (exercise.sets.length >= limit || (set.reps <= 0 && !set.failed)) return false;
+    if (exercise.sets.length >= limit || !Number.isSafeInteger(set.reps) || set.reps < 0 ||
+        (set.reps === 0 && !set.failed) || !Number.isFinite(set.weight) || set.weight < 0) return false;
 
     // Snapshot before mutation so undoLastSet can restore.  Capture weights$
     // too: failPr may mutate it immediately after this logSet, and undo must
@@ -123,15 +150,42 @@ export function useWorkout() {
       return { ...ex, sets: [...ex.sets, entry] };
     });
 
-    const updatedData: CurrentSessionData = { ...currentData, exercises: updatedExercises };
+    const attempt = goal ?? (set.is_pr ? weights$[exercise.key].get()?.pr : null);
+    const updatedData: CurrentSessionData = {
+      ...currentData, exercises: updatedExercises, ...(position ? { position } : {}),
+      ...(!exercise.replaces && attempt != null
+        ? { attempts: { ...currentData.attempts, [exercise.key]: attempt } } : {}),
+    };
     current_session$.data.set(updatedData);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     return true;
   };
 
+  function editLiveSet(startedAt: string, slot: number, change: SetChange, allowAttempt: boolean) {
+    const current = ownSession(startedAt);
+    if (!current) return false;
+    const weight = weights$[change.key].get();
+    const result = correctLiveSet(current.data, slot, change, weight, allowAttempt);
+    if (!result) return false;
+    // An old undo snapshot would put the typo back.
+    lastSessionSnapshotRef.current = null;
+    lastWeightsSnapshotRef.current = null;
+    batch(() => {
+      current_session$.data.set(result.data);
+      if (weight && result.status && weight.pr_status !== result.status) {
+        weights$[change.key].set({ ...weight, pr_status: result.status, user_id: current.id });
+      }
+    });
+    return true;
+  }
+
   const undoLastSet = () => {
     if (!lastSessionSnapshotRef.current) return false;
-    current_session$.data.set(lastSessionSnapshotRef.current);
+    const previous = lastSessionSnapshotRef.current;
+    if (!ownSession(previous.started_at)) return false;
+    current_session$.data.set({
+      ...previous, position: previous.position && { ...previous.position, rest: undefined },
+    });
     // Roll back any failPr mutation that accompanied the undone set.
     if (lastWeightsSnapshotRef.current) {
       weights$.set(lastWeightsSnapshotRef.current);
@@ -148,7 +202,7 @@ export function useWorkout() {
   };
 
   const finishWorkout = () => {
-    const sessionRow = current_session$.get();
+    const sessionRow = ownSession();
     const cycleState = cycle_state$.get();
     if (!sessionRow?.data || !cycleState) return;
 
@@ -191,10 +245,20 @@ export function useWorkout() {
         day: currentData.day,
         week: currentData.week,
         cycle: currentData.cycle,
-        exercises: records.exercises.filter(ex => ex.sets.length > 0 || !ex.replaces),
+        exercises: records.exercises.map((ex, i) => {
+          const goal = currentData.attempts?.[ex.key];
+          return {
+            ...ex, planned_sets: recordTargets[i],
+            ...(goal == null || ex.replaces ? {} : { program_goal: goal }),
+          };
+        }).filter(ex => ex.sets.length > 0 || !ex.replaces),
         completed_at: finished.toISOString(),
       };
 
+      // Use the existing exercises JSON for one session timestamp. The
+      // sync engine reserves created_at to distinguish inserts from edits.
+      const first = workoutLog.exercises[0];
+      if (first) first.session_started_at = currentData.started_at;
       workouts$[workoutLog.id].set({ ...workoutLog, user_id: uid } as any);
 
       // Advance cycle state
@@ -223,7 +287,9 @@ export function useWorkout() {
   const discardWorkout = () => {
     // Roll back any failPr mutations made during the session so a discarded
     // workout leaves no orphaned "failed" PR status behind.
-    const active: SessionExercise[] = current_session$.get()?.data?.exercises ?? [];
+    const session = ownSession();
+    if (!session) return;
+    const active: SessionExercise[] = session.data.exercises;
     const exercises = active.flatMap(ex => [...(ex.earlier ?? []), ex]);
     batch(() => {
       for (const ex of exercises) {
@@ -247,11 +313,24 @@ export function useWorkout() {
 
   return {
     startWorkout,
+    rememberPosition,
     swapExercise,
     logSet,
+    editLiveSet,
     undoLastSet,
     failPr,
     finishWorkout,
     discardWorkout,
   };
+}
+
+export function editSavedSet(id: string, change: SetChange) {
+  const uid = auth$.uid.get();
+  if (!uid) return false;
+  const changes = correctSavedSet(Object.values(workouts$.get() ?? {}) as WorkoutLogRow[], uid, id, change);
+  if (!changes) return false;
+  batch(() => {
+    for (const row of changes) workouts$[row.id].exercises.set(row.exercises);
+  });
+  return true;
 }

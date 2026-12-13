@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { useWorkoutHistory } from "../hooks/useWorkoutHistory";
+import { useDisplayHistory } from "../hooks/useMeasures";
 import { alternatives, earlierCount, scheduledKey, scheduledName, type SwapChoice, type Variation } from "../swaps";
 import { colors, fonts } from "../theme";
 import type { SessionExercise, Units } from "../types";
@@ -29,7 +29,7 @@ export function SwapExercise(props: SwapProps) {
 }
 
 function SwapSheet({ exercise, totalSets, units, onSwap, onClose }: SwapProps & { onClose: () => void }) {
-  const history = useWorkoutHistory();
+  const history = useDisplayHistory();
   const [option, setOption] = useState<Variation | null>(null);
   const [input, setInput] = useState<string>();
   const [stale, setStale] = useState(false);

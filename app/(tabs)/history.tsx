@@ -2,13 +2,17 @@ import React, { useState, useMemo } from "react";
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { useSelector } from "@legendapp/state/react";
 import { scheduledName } from "../../src/swaps";
+import { volume } from "../../src/measures";
 import { useWorkoutHistory } from "../../src/hooks/useWorkoutHistory";
-import { profile$ } from "../../src/lib/store";
+import { editSavedSet } from "../../src/hooks/useWorkout";
+import { dismissCelebration } from "../../src/components/RecordCelebration";
+import { SetEditor } from "../../src/components/SetEditor";
+import { useMeasures } from "../../src/hooks/useMeasures";
+import { durationLabel, elapsedClock, workoutSeconds } from "../../src/utils/date";
 import { recordCount } from "../../src/records";
 import { CalendarGrid } from "../../src/components/CalendarGrid";
-import { WorkoutLogRow } from "../../src/types";
+import { ExerciseLog, WorkoutLogRow } from "../../src/types";
 import { colors, fonts, forgeStyles } from "../../src/theme";
 
 const MONTH_NAMES_SHORT = [
@@ -29,19 +33,6 @@ const DAY_LABELS: Record<number, string> = {
   6: "Day 6 — Lower/Shoulders",
 };
 
-function formatDuration(startedAt: string, completedAt: string | null): string {
-  if (!completedAt) return "—";
-  const start = new Date(startedAt).getTime();
-  const end = new Date(completedAt).getTime();
-  if (isNaN(start) || isNaN(end)) return "—";
-  const mins = Math.round((end - start) / 60000);
-  if (mins <= 0) return "—";
-  if (mins < 60) return `${mins}m`;
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return `${h}h ${m}m`;
-}
-
 function formatDateLabel(dateStr: string): string {
   const d = new Date(dateStr + "T00:00:00");
   return `${MONTH_NAMES_SHORT[d.getMonth()]} ${String(d.getDate()).padStart(2, "0")}`;
@@ -50,8 +41,8 @@ function formatDateLabel(dateStr: string): string {
 export default function HistoryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const profile = useSelector(profile$) as { units: string } | undefined;
-  const units = (profile?.units ?? "lb").toUpperCase();
+  const { display, units: unit } = useMeasures();
+  const units = unit.toUpperCase();
   const history = useWorkoutHistory();
 
   const now = new Date();
@@ -95,14 +86,10 @@ export default function HistoryScreen() {
     let totalPRs = 0;
     for (const w of monthWorkouts) {
       totalPRs += recordCount(w);
-      for (const ex of w.exercises) {
-        for (const s of ex.sets) {
-          totalVolume += s.weight * s.reps;
-        }
-      }
+      totalVolume += volume(w.exercises);
     }
-    return { sessions, volume: totalVolume, prs: totalPRs };
-  }, [history, currentMonth, currentYear]);
+    return { sessions, volume: display(totalVolume), prs: totalPRs };
+  }, [history, currentMonth, currentYear, display]);
 
   // Session list for current month (reverse chronological)
   const monthSessions = useMemo(() => {
@@ -140,7 +127,7 @@ export default function HistoryScreen() {
   function formatVolume(v: number): string {
     if (v >= 1000000) return `${(v / 1000000).toFixed(1)}M`;
     if (v >= 1000) return `${(v / 1000).toFixed(1)}K`;
-    return String(v);
+    return String(Number(v.toFixed(2)));
   }
 
   if (history.length === 0) {
@@ -166,6 +153,7 @@ export default function HistoryScreen() {
 
   return (
     <ScrollView
+      keyboardShouldPersistTaps="handled"
       style={styles.scroll}
       contentContainerStyle={{ paddingTop: insets.top, paddingBottom: 40 }}
     >
@@ -250,9 +238,7 @@ export default function HistoryScreen() {
             .join(", ");
           const dayLabel =
             DAY_LABELS[workout.day] ?? `Day ${workout.day}`;
-          const duration = workout.completed_at
-            ? formatDuration(workout.created_at, workout.completed_at)
-            : "—";
+          const duration = durationLabel(workoutSeconds(workout));
 
           return (
             <View key={workout.id}>
@@ -272,7 +258,7 @@ export default function HistoryScreen() {
                 <View style={styles.sessionInfo}>
                   <Text style={styles.sessionDayLabel}>{dayLabel}</Text>
                   <Text style={styles.sessionDetails}>
-                    {totalSets} sets {"·"} {duration} {"·"} {liftNames}
+                    {totalSets} {totalSets === 1 ? "set" : "sets"} {"·"} {duration} {"·"} {liftNames}
                   </Text>
                 </View>
                 <View style={styles.sessionRight}>
@@ -295,7 +281,10 @@ export default function HistoryScreen() {
 }
 
 function SessionDetail({ workout }: { workout: WorkoutLogRow }) {
+  const { display, units } = useMeasures();
+  const [editing, setEditing] = useState<{ lift: ExerciseLog; index: number } | null>(null);
   const performed = workout.exercises.filter(ex => ex.sets.length);
+  const elapsed = workoutSeconds(workout);
   return (
     <View style={styles.detailPanel}>
       <Text style={styles.detailHeader}>
@@ -303,6 +292,17 @@ function SessionDetail({ workout }: { workout: WorkoutLogRow }) {
         Cycle {workout.cycle}
       </Text>
 
+      <Text style={styles.duration}>
+        {elapsed == null ? "Duration wasn’t recorded" : `Duration  ${elapsedClock(elapsed)}  ·  Includes rests`}
+      </Text>
+      <Text style={styles.editHint}>TAP A SET TO EDIT · {units.toUpperCase()}</Text>
+      {editing && <SetEditor key={workout.id} saved lifts={[editing.lift]} initial={editing}
+        onClose={() => setEditing(null)}
+        onSave={change => {
+          if (!editSavedSet(workout.id, change)) return false;
+          dismissCelebration();
+          return true;
+        }} />}
       {performed.map((ex, ei) => (
         <View
           key={ei}
@@ -316,14 +316,14 @@ function SessionDetail({ workout }: { workout: WorkoutLogRow }) {
           {!!ex.replaces && <Text style={styles.substitute}>SWAP FOR {scheduledName(ex).toUpperCase()}</Text>}
           <View style={styles.detailSets}>
             {ex.sets.map((s, si) => (
-              <Text key={si} style={styles.detailSetText}>
-                {s.failed ? "✗" : ""}{s.weight}{"×"}{s.reps}
-                {s.is_amrap ? "*" : ""}
-                {s.is_pr ? (
-                  <Text style={styles.detailPR}> PR</Text>
-                ) : null}
-                {si < ex.sets.length - 1 ? "  " : ""}
-              </Text>
+              <TouchableOpacity key={si} style={styles.setTile} accessibilityRole="button"
+                accessibilityLabel={`Edit ${ex.name} set ${si + 1}, ${display(s.weight)} ${units} for ${s.reps} reps`}
+                onPress={() => setEditing({ lift: { ...ex, sets: ex.sets.map(set => ({ ...set })) }, index: si })}>
+                <Text style={[styles.detailSetText, s.failed && { color: colors.red }]}>
+                  {s.failed ? "✗ " : ""}{display(s.weight)}{"×"}{s.reps}{s.is_amrap ? "*" : ""}
+                  {s.is_pr && <Text style={styles.detailPR}> PR</Text>}
+                </Text>
+              </TouchableOpacity>
             ))}
           </View>
         </View>
@@ -523,7 +523,12 @@ const styles = StyleSheet.create({
     color: colors.text,
     marginBottom: 4,
   },
+  duration: { color: colors.textSecondary, fontFamily: fonts.mono, fontSize: 12, marginBottom: 12 },
+  editHint: { color: colors.accentHot, fontFamily: fonts.monoBold, fontSize: 11, letterSpacing: 1 },
+  setTile: { minHeight: 44, minWidth: 54, justifyContent: "center", alignItems: "center",
+    paddingHorizontal: 9, backgroundColor: colors.surfaceTertiary, borderBottomWidth: 1, borderColor: colors.hairlineStrong },
   detailSets: {
+    gap: 6,
     flexDirection: "row",
     flexWrap: "wrap",
   },

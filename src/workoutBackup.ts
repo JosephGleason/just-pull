@@ -35,7 +35,7 @@ function sameWorkout(local: SavedWorkout, remote: SavedWorkout): boolean {
     && local.cycle === remote.cycle
     && (local.completed_at === remote.completed_at ||
       (local.completed_at != null && remote.completed_at != null &&
-        Date.parse(local.completed_at) === Date.parse(remote.completed_at)))
+        new Date(local.completed_at).getTime() === new Date(remote.completed_at).getTime()))
     && stableJson(local.exercises) === stableJson(remote.exercises);
 }
 
