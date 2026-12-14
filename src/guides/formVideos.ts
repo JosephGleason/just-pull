@@ -17,7 +17,7 @@ export const formVideos: Partial<Record<GuideKey, FormVideo>> = {
   ohp: { id: "sqKhLR1zRaU", variation: "Press fixes", creator: "Justin Lascek", start: 220, length: 265 },
   bb_rows: {
     id: "ZlRrIsoDpKg", variation: "Pendlay row", creator: "Glenn Pendlay", start: 80, length: 222,
-    note: "The Pendlay row starts on the floor. The drawings show a hanging start.",
+    note: "The Pendlay row starts on the floor. The pictures show a hanging start.",
   },
   deadlift: { id: "-4qRntuXBSc", variation: "Deadlift setup", creator: "Buff Dudes", start: 41, length: 185 },
 };

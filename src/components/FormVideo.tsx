@@ -49,7 +49,7 @@ export function FormVideo({ id }: { id: GuideKey }) {
         </Pressable>}
       </View>
       {video.note && <Text style={styles.note}>{video.note}</Text>}
-      {error && <Text accessibilityRole="alert" style={styles.error}>Couldn’t open YouTube. Try again or use the drawings and steps here.</Text>}
+      {error && <Text accessibilityRole="alert" style={styles.error}>Couldn’t open YouTube. Try again or use the pictures and steps here.</Text>}
     </View>
   );
 }

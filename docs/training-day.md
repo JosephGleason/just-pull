@@ -4,6 +4,8 @@
 
 Tap **Guide** beside the lift on **Today**. It opens the two illustrated positions, setup, movement and common mistake. The same shortcut is available during the set, in a warm-up, in the expanded rest timer and while you prepare. Use **Back** or **Close** to return. The rest countdown continues. The **≡ → Exercise Guides** library still lets you search all 39 movements.
 
+Search **video** to see the five illustrated barbell lifts together. Tap either picture to enlarge it. **Watch Form Video** goes to a selected moment in the lesson. **Full Video** starts from the beginning. The pictures and steps work offline. YouTube needs a connection. For barbell row the pictures start from a hang and the video shows the Pendlay variation from the floor.
+
 ## Follow the day
 
 - **Today** shows the number of lifts and sets. Tap the time estimate for its source. After you begin, Today shows the pending set, weight, reps and remaining work. Tap **Resume** to continue. The estimated finish is also above the workout tabs.

@@ -1,32 +1,39 @@
 import React, { memo, useMemo, useState } from "react";
-import { Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Image, Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { guides, guideKey, guideKeys, type GuideKey } from "../guides/catalog";
-import { guideArtwork } from "../guides/illustration";
+import { guidePanels } from "../guides/guideImages";
 import { GymSheet, ui } from "./GymSheet";
 import { formVideos } from "../guides/formVideos";
 import { FormVideo } from "./FormVideo";
 import { colors, fonts } from "../theme";
 
 const Artwork = memo(function Artwork({ id }: { id: GuideKey }) {
-  const panels = useMemo(() => guideArtwork(id), [id]);
+  const [imageError, setImageError] = useState(false);
+  // Keep one style across the pair, including when a picture fails while enlarged.
+  const { pictures, drawings } = useMemo(() => guidePanels(id, imageError), [id, imageError]);
   const { from, to } = guides[id];
   const [zoom, setZoom] = useState<number | null>(null);
   const labels = [from, to];
   return (
     <View style={styles.pictures}>
       <View style={styles.pair}>
-        {panels.map((xml, i) => {
+        {labels.map((label, i) => {
           if (zoom !== null && i !== zoom) return null;
           return (
             <Pressable key={i} style={styles.frame} onPress={() => setZoom(zoom === null ? i : null)}
-              accessibilityRole="button" accessibilityLabel={zoom === null ? `Enlarge ${labels[i]} position` : "Show both positions"}>
+              accessibilityRole="button" accessibilityLabel={zoom === null ? `Enlarge ${label} position` : "Show both positions"}>
               <View style={styles.frameTitle}>
-                <Text style={styles.position} numberOfLines={1} adjustsFontSizeToFit>{i + 1} · {labels[i].toUpperCase()}</Text>
+                <Text style={styles.position} numberOfLines={1} adjustsFontSizeToFit>{i + 1} · {label.toUpperCase()}</Text>
                 <Text style={styles.icon}>{zoom === null ? "↗" : "−"}</Text>
               </View>
               <View style={[styles.figure, zoom !== null && styles.large]} pointerEvents="none">
-                <SvgXml width="100%" height="100%" xml={xml} />
+                {pictures ? (
+                  <Image source={pictures[i]} style={styles.photo} resizeMode="contain"
+                    accessible={false} fadeDuration={0} onError={() => setImageError(true)} />
+                ) : (
+                  <SvgXml width="100%" height="100%" xml={drawings[i]} />
+                )}
               </View>
             </Pressable>
           );
@@ -170,6 +177,7 @@ const styles = StyleSheet.create({
   position: { flex: 1, fontFamily: fonts.monoBold, fontSize: 11, color: colors.text },
   icon: { fontFamily: fonts.monoBold, fontSize: 16, color: colors.accentHot },
   figure: { width: "100%", alignSelf: "center", aspectRatio: 1.02, marginBottom: 6 },
+  photo: { width: "100%", height: "100%" },
   large: { maxWidth: 317, aspectRatio: 1 },
   section: { color: colors.accentHot, fontFamily: fonts.monoBold, fontSize: 12, letterSpacing: .8 },
   textGroup: { gap: 5 },
