@@ -59,7 +59,7 @@ export function ExerciseCard({
     return (
       <View style={styles.row}>
         <View style={[styles.body, styles.rowResting]}>
-          <Text style={[styles.indexNum, styles.indexResting]}>{indexLabel}</Text>
+          <Text numberOfLines={1} style={[styles.indexNum, styles.indexResting]}>{indexLabel}</Text>
           <View style={styles.center}>
             <Text style={styles.nameResting} numberOfLines={1}>{name}</Text>
             <Text style={styles.schemeResting}>REST THIS WEEK</Text>
@@ -79,7 +79,7 @@ export function ExerciseCard({
         <Pressable onPress={() => setExpanded(!expanded)} style={styles.body}
           disabled={!suggestion} accessibilityRole="button" accessibilityState={{ expanded }}
           accessibilityHint="Shows target details, progress, setup note and rest timer">
-          <Text style={[styles.indexNum, isActive && styles.indexActive]}>{indexLabel}</Text>
+          <Text numberOfLines={1} style={[styles.indexNum, isActive && styles.indexActive]}>{indexLabel}</Text>
           <View style={styles.center}>
             <Text style={[styles.name, isDone && styles.textDone]}>{name}</Text>
             <Text style={isDone ? styles.doneLabel : styles.scheme}>{isDone ? "✓ LOGGED" : scheme}</Text>
@@ -134,7 +134,8 @@ const styles = StyleSheet.create({
     opacity: 0.35,
   },
   indexNum: {
-    width: 18,
+    minWidth: 18,
+    flexShrink: 0,
     fontFamily: fonts.mono,
     fontSize: 11,
     letterSpacing: 0.11 * 11, // 0.15em

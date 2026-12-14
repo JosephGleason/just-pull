@@ -487,10 +487,11 @@ const styles = StyleSheet.create({
   link: { color: colors.accentHot, fontFamily: fonts.monoBold, fontSize: 12, letterSpacing: 0.8 },
   links: {
     flexDirection: "row",
+    flexWrap: "wrap", rowGap: 0,
     alignItems: "center",
     borderBottomWidth: 1,
     borderBottomColor: colors.hairline,
-    gap: 10,
+    columnGap: 10,
   },
   warmup: { minHeight: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: 5 },
   section: { flexGrow: 1, justifyContent: "center" },

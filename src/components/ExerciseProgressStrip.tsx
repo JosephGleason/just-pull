@@ -59,8 +59,8 @@ export function ExerciseProgressStrip({
             >
               {(variation(ex)?.short ?? shortNames[ex.name] ?? ex.name).toUpperCase()}
             </Text>
-            <Text style={[styles.count, done && styles.done, selected && styles.dark]}>
-              {group >= 0 ? `${String.fromCharCode(65 + group)} · ` : ""}
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.count, done && styles.done, selected && styles.dark]}>
+              {group >= 0 ? `${String.fromCharCode(65 + group)} ` : ""}
               {passed && !done ? "SKIP" : `${done ? "✓ " : ""}${logged}/${target}`}
             </Text>
             <View style={styles.segments}>

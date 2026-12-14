@@ -54,7 +54,7 @@ export function LiftHistory({ exercise, previous, units, short }: Props) {
             )}
           </Text>
         )}
-        <Text style={styles.link}>HISTORY ›</Text>
+        <Text style={[styles.link, styles.triggerText]} numberOfLines={1} adjustsFontSizeToFit>HISTORY ›</Text>
       </TouchableOpacity>
       {open && (
         <Modal animationType="fade" transparent onRequestClose={() => setOpen(false)}>
@@ -114,8 +114,9 @@ export function LiftHistory({ exercise, previous, units, short }: Props) {
 }
 
 const styles = StyleSheet.create({
+  triggerText: { flexShrink: 1 },
   trigger: {
-    flex: 1,
+    flex: 1, minWidth: 78,
     minHeight: 44,
     alignItems: "center",
     flexDirection: "row",
