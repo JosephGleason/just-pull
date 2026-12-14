@@ -4,11 +4,13 @@ import { colors, fonts } from "../theme";
 import { formatPlatesPerSide, type PlateInfo } from "../utils/plates";
 import type { Units } from "../types";
 import type { WarmupPlan } from "../warmups";
+import { GuideButton } from "./ExerciseGuide";
 import { GymSheet, ui } from "./GymSheet";
 
 interface Props {
   plan: WarmupPlan;
   name: string;
+  liftKey: string;
   units: Units;
   checked: number;
   onChange: (delta: 1 | -1) => boolean;
@@ -27,7 +29,7 @@ function Change({ label, plates, units }: { label: string; plates: PlateInfo[]; 
   );
 }
 
-export function WarmupSuggestion({ plan, name, units, checked, onChange, onDismiss }: Props) {
+export function WarmupSuggestion({ plan, name, liftKey, units, checked, onChange, onDismiss }: Props) {
   const [stale, setStale] = useState(false);
   const lastPress = useRef(0);
   const active = plan.steps[checked];
@@ -57,9 +59,12 @@ export function WarmupSuggestion({ plan, name, units, checked, onChange, onDismi
         </View>
       }>
       <View accessibilityLiveRegion="polite" style={styles.focus}>
-        <Text style={[ui.caption, styles.orange]}>
-          {ready ? "FIRST WORK SET" : `WARM-UP ${checked + 1} OF ${plan.total}`}
-        </Text>
+        <View style={ui.row}>
+          <Text style={[ui.caption, styles.orange, styles.expand]}>
+            {ready ? "FIRST WORK SET" : `WARM-UP ${checked + 1} OF ${plan.total}`}
+          </Text>
+          <GuideButton liftKey={liftKey} name={name} context="warm-up" />
+        </View>
         <Text style={styles.load} adjustsFontSizeToFit numberOfLines={1}>
           {active.weight} {units} × {active.reps}
         </Text>

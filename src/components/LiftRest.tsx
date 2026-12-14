@@ -12,7 +12,7 @@ import { GymReady, GymSheet, ui } from "./GymSheet";
 type Lift = { key: string; name: string; type: ExerciseType };
 const clock = (seconds: number) => seconds ? formatTime(seconds) : "Off";
 
-export function LiftRest({ lift, upcoming = false }: { lift: Lift; upcoming?: boolean }) {
+export function LiftRest({ lift, upcoming = false, deferred = false }: { lift: Lift; upcoming?: boolean; deferred?: boolean }) {
   const { gym, status } = useGym();
   const profile = useSelector(profile$);
   const [open, setOpen] = useState(false);
@@ -23,12 +23,13 @@ export function LiftRest({ lift, upcoming = false }: { lift: Lift; upcoming?: bo
       <Pressable style={styles.trigger} onPress={() => setOpen(true)} accessibilityRole="button"
         accessibilityLabel={`Set rest for ${lift.name}`} accessibilityValue={{ text: label }}
         accessibilityHint="Applies after your next set. Keeps the current countdown running.">
-        {upcoming && <Text style={styles.upcoming}>AFTER THIS SET</Text>}
-        <Text style={styles.link}>REST {label} ›</Text>
+        {deferred ? <Text style={styles.upcoming}>AFTER THIS SET</Text> : upcoming && <Text style={styles.upcoming}>AFTER THIS SET</Text>}
+        <Text style={styles.link}>{deferred ? "NO REST" : `REST ${label}`} ›</Text>
       </Pressable>
       {open && (
         <GymSheet title={lift.name} label="Rest timer" onClose={() => setOpen(false)}>
           <GymReady>
+            {deferred && <Text style={ui.detail}>This superset goes straight to the other lift. Choose PAIRS to rest after each set.</Text>}
             <RestEditor lift={lift} info={info} onClose={() => setOpen(false)} />
           </GymReady>
         </GymSheet>

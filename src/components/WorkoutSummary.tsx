@@ -54,116 +54,117 @@ export function WorkoutSummary({
   const remaining = exercises.reduce((n, ex, i) => n + Math.max(0, targets[i] - ex.sets.length), 0);
 
   return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
-      style={styles.scroll}
-      contentContainerStyle={styles.scrollContent}
-      bounces={false}
-      showsVerticalScrollIndicator={false}
-    >
-      {/* ── HEADER SLAB ── */}
-      <View style={styles.headerSlab}>
-        <Text style={styles.headerLabel}>
-          {remaining ? "SESSION · REVIEW" : "SESSION · COMPLETE"}  ·  {elapsed}
-        </Text>
-        <Text style={styles.headerTitle}>
-          {remaining ? "REVIEW" : isFirstWorkout ? "FIRST WORKOUT" : "WORKOUT"}
-          <Text style={styles.headerPeriod}>.</Text>
-        </Text>
-        {remaining > 0 && (
-          <Text style={styles.reviewHint}>
-            {totalSets === 0
-              ? "No sets logged. Return to a lift or discard this empty session. Your training day stays the same."
-              : `${remaining} ${remaining === 1 ? "set" : "sets"} left. Finishing early saves your logged sets and moves you to the next training day.`}
+    <>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        bounces={false}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* ── HEADER SLAB ── */}
+        <View style={styles.headerSlab}>
+          <Text style={styles.headerLabel}>
+            {remaining ? "SESSION · REVIEW" : "SESSION · COMPLETE"}  ·  {elapsed}
           </Text>
-        )}
-        {isFirstWorkout && !remaining && (
-          <Text style={styles.headerSubtitle}>You’re on your way.</Text>
-        )}
-      </View>
-
-      {/* ── STATS GRID ── */}
-      <View style={styles.statsGrid}>
-        <View style={styles.statCell}>
-          <Text style={styles.statLabel}>SETS</Text>
-          <Text style={styles.statValue}>{totalSets}</Text>
-        </View>
-        <View style={styles.statDivider} />
-        <View style={styles.statCell}>
-          <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit>VOLUME · {units.toUpperCase()}</Text>
-          <Text style={[styles.statValue, styles.volume]} numberOfLines={1} adjustsFontSizeToFit>
-            {totalVolume >= 1000 ? `${(totalVolume / 1000).toFixed(1)}k` : Number(totalVolume.toFixed(2))}
+          <Text style={styles.headerTitle}>
+            {remaining ? "REVIEW" : isFirstWorkout ? "FIRST WORKOUT" : "WORKOUT"}
+            <Text style={styles.headerPeriod}>.</Text>
           </Text>
-        </View>
-        <View style={styles.statDivider} />
-        <View style={styles.statCell}>
-          <Text style={styles.statLabel}>PRS</Text>
-          <Text style={[styles.statValue, prCount > 0 && { color: colors.pr }]}>{prCount}</Text>
-        </View>
-      </View>
-
-      {/* ── PR CALLOUT SLAB ── */}
-      {prsHit.length > 0 && (
-        <View style={styles.prCallout}>
-          <Text style={styles.prCalloutLabel}>RECORD ON SAVE</Text>
-          {prsHit.map((name) => (
-            <Text key={name} style={styles.prCalloutName}>
-              {name}
+          {remaining > 0 && (
+            <Text style={styles.reviewHint}>
+              {totalSets === 0
+                ? "No sets logged. Return to a lift or discard this empty session. Your training day stays the same."
+                : `${remaining} ${remaining === 1 ? "set" : "sets"} left. Finishing early saves your logged sets and moves you to the next training day.`}
             </Text>
-          ))}
+          )}
+          {isFirstWorkout && !remaining && (
+            <Text style={styles.headerSubtitle}>You’re on your way.</Text>
+          )}
         </View>
-      )}
 
-      {/* ── SET LOG ── */}
-      <View style={styles.setLog}>
-        {exercises.map((ex, i) => {
-          const dots = getSetDots(ex);
-          const open = ex.sets.length < targets[i];
-          return (
-            <View key={ex.key} style={styles.setLogRow}>
-              <Text style={styles.setLogIndex}>{i + 1}</Text>
-              <TouchableOpacity style={styles.setLogInfo} disabled={!ex.sets.length}
-                accessibilityRole={ex.sets.length ? "button" : undefined}
-                accessibilityLabel={ex.sets.length ? `Edit ${ex.name} sets` : undefined}
-                onPress={() => onEdit(i)}>
-                <Text style={styles.setLogName}>{ex.name}</Text>
-                {!!ex.replaces && <Text style={styles.substitute}>SWAP FOR {scheduledName(ex).toUpperCase()}{pairedLift(ex) ? " · TOTAL WEIGHT" : ""}</Text>}
-                <Text style={styles.setLogDetail}>{formatSets(ex) || "No sets logged"}</Text>
-                {!!ex.sets.length && <Text style={styles.editLink}>EDIT SETS ›</Text>}
-              </TouchableOpacity>
-              {open ? (
-                <TouchableOpacity
-                  style={styles.resume}
-                  onPress={() => onResume(i)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Return to ${ex.name}, ${ex.sets.length} of ${targets[i]} sets logged`}
-                >
-                  <Text style={styles.resumeText}>
-                    RETURN · {ex.sets.length}/{targets[i]}
-                  </Text>
+        {/* ── STATS GRID ── */}
+        <View style={styles.statsGrid}>
+          <View style={styles.statCell}>
+            <Text style={styles.statLabel}>SETS</Text>
+            <Text style={styles.statValue}>{totalSets}</Text>
+          </View>
+          <View style={styles.statDivider} />
+          <View style={styles.statCell}>
+            <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit>VOLUME · {units.toUpperCase()}</Text>
+            <Text style={[styles.statValue, styles.volume]} numberOfLines={1} adjustsFontSizeToFit>
+              {totalVolume >= 1000 ? `${(totalVolume / 1000).toFixed(1)}k` : Number(totalVolume.toFixed(2))}
+            </Text>
+          </View>
+          <View style={styles.statDivider} />
+          <View style={styles.statCell}>
+            <Text style={styles.statLabel}>PRS</Text>
+            <Text style={[styles.statValue, prCount > 0 && { color: colors.pr }]}>{prCount}</Text>
+          </View>
+        </View>
+
+        {/* ── PR CALLOUT SLAB ── */}
+        {prsHit.length > 0 && (
+          <View style={styles.prCallout}>
+            <Text style={styles.prCalloutLabel}>RECORD ON SAVE</Text>
+            {prsHit.map((name) => (
+              <Text key={name} style={styles.prCalloutName}>
+                {name}
+              </Text>
+            ))}
+          </View>
+        )}
+
+        {/* ── SET LOG ── */}
+        <View style={styles.setLog}>
+          {exercises.map((ex, i) => {
+            const dots = getSetDots(ex);
+            const open = ex.sets.length < targets[i];
+            return (
+              <View key={ex.key} style={styles.setLogRow}>
+                <Text style={styles.setLogIndex}>{i + 1}</Text>
+                <TouchableOpacity style={styles.setLogInfo} disabled={!ex.sets.length}
+                  accessibilityRole={ex.sets.length ? "button" : undefined}
+                  accessibilityLabel={ex.sets.length ? `Edit ${ex.name} sets` : undefined}
+                  onPress={() => onEdit(i)}>
+                  <Text style={styles.setLogName}>{ex.name}</Text>
+                  {!!ex.replaces && <Text style={styles.substitute}>SWAP FOR {scheduledName(ex).toUpperCase()}{pairedLift(ex) ? " · TOTAL WEIGHT" : ""}</Text>}
+                  <Text style={styles.setLogDetail}>{formatSets(ex) || "No sets logged"}</Text>
+                  {!!ex.sets.length && <Text style={styles.editLink}>EDIT SETS ›</Text>}
                 </TouchableOpacity>
-              ) : (
-                <View style={styles.setLogDots}>
-                  {dots.map((d, j) => (
-                    <View
-                      key={j}
-                      style={[
-                        styles.setDot,
-                        d.isFailed
-                          ? styles.setDotFailed
-                          : d.isPr
-                            ? styles.setDotPr
-                            : styles.setDotDone,
-                      ]}
-                    />
-                  ))}
-                </View>
-              )}
-            </View>
-          );
-        })}
-      </View>
-
+                {open ? (
+                  <TouchableOpacity
+                    style={styles.resume}
+                    onPress={() => onResume(i)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Return to ${ex.name}, ${ex.sets.length} of ${targets[i]} sets logged`}
+                  >
+                    <Text style={styles.resumeText}>
+                      RETURN · {ex.sets.length}/{targets[i]}
+                    </Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View style={styles.setLogDots}>
+                    {dots.map((d, j) => (
+                      <View
+                        key={j}
+                        style={[
+                          styles.setDot,
+                          d.isFailed
+                            ? styles.setDotFailed
+                            : d.isPr
+                              ? styles.setDotPr
+                              : styles.setDotDone,
+                        ]}
+                      />
+                    ))}
+                  </View>
+                )}
+              </View>
+            );
+          })}
+        </View>
+      </ScrollView>
       {/* ── BOTTOM BUTTONS ── */}
       <View style={styles.buttonRow}>
         <TouchableOpacity
@@ -173,7 +174,7 @@ export function WorkoutSummary({
           accessibilityLabel="Discard workout"
           accessibilityRole="button"
         >
-          <Text style={styles.discardButtonText}>DISCARD</Text>
+          <Text style={styles.discardButtonText} numberOfLines={1} adjustsFontSizeToFit>DISCARD</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -181,14 +182,14 @@ export function WorkoutSummary({
           onPress={onFinish}
           disabled={totalSets === 0}
           activeOpacity={0.8}
-          accessibilityLabel={remaining ? "Finish early" : "Seal workout"}
+          accessibilityLabel={remaining ? "Finish early" : "Save workout"}
           accessibilityRole="button"
           accessibilityState={{ disabled: totalSets === 0 }}
         >
-          <Text style={styles.sealButtonText}>{remaining ? "FINISH EARLY" : "SEAL ✓"}</Text>
+          <Text style={styles.sealButtonText} numberOfLines={1} adjustsFontSizeToFit>{remaining ? "FINISH EARLY" : "SAVE WORKOUT ✓"}</Text>
         </TouchableOpacity>
       </View>
-    </ScrollView>
+    </>
   );
 }
 
@@ -366,7 +367,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 8,
     paddingHorizontal: 16,
-    marginTop: 24,
+    paddingVertical: 10,
+    borderTopColor: colors.hairline, borderTopWidth: 1,
   },
   discardButton: {
     flex: 1,

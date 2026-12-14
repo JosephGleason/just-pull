@@ -19,8 +19,13 @@ import { getSetTargets } from "../../src/workoutProgress";
 import { getProgramDay, getSetsForWeek } from "../../src/program";
 import { weeklyReport } from "../../src/weeklyReport";
 import { earlierCount, scheduledKey } from "../../src/swaps";
-import { pairedLift, pairLabel } from "../../src/setEntry";
-import { liftTarget } from "../../src/targets";
+import { pairedLift, pairLabel, setLabel } from "../../src/setEntry";
+import { usePreparation } from "../../src/hooks/usePreparation";
+import { usePlates } from "../../src/hooks/useGym";
+import { pairing, partner, pendingEntry, plannedSession, usesBarbell } from "../../src/dayPlan";
+import { DayDashboard, PlanRecovery } from "../../src/components/DayDashboard";
+import { Preparation } from "../../src/components/Preparation";
+import { getTargetWeight, liftTarget } from "../../src/targets";
 import { useToday, useWorkoutHistory } from "../../src/hooks/useWorkoutHistory";
 import { computeLayoffReturn } from "../../src/layoffReturn";
 import { calculateNutrition } from "../../src/hooks/useNutrition";
@@ -44,6 +49,9 @@ export default function TodayScreen() {
   const cycleState = useTrainingCycle();
   const weights = useExerciseWeights();
   const currentSession = useSelector(current_session$.data) as CurrentSessionData | undefined;
+  const preparation = usePreparation(cycleState, base, !!currentSession);
+  const [preparing, setPreparing] = useState(false);
+  const { ready: platesReady, calculate } = usePlates(units);
   const nutritionData = useSelector(() => ({ ...nutrition$.get() })) as NutritionInput;
   const history = useWorkoutHistory();
   const today = useToday();
@@ -89,11 +97,31 @@ export default function TodayScreen() {
   const totalWeeks = 3;
   const planSets = programDay.exercises.map(ex => getSetsForWeek(ex, cycleState.week_number, cycleState.is_deload));
   const exerciseCount = planSets.filter(n => n > 0).length;
-  const bookmark = currentSession && resumePosition(currentSession, getSetTargets(currentSession, cycleState.is_deload));
+  const plan = preparation.selected ?? preparation.standard!;
+  const source = currentSession ?? plannedSession(cycleState, base, plan)!;
+  const targets = getSetTargets(source, cycleState.is_deload);
+  const position = resumePosition(source, targets);
+  const bookmark = currentSession && position;
   const activeName = bookmark && currentSession?.exercises[bookmark.index]?.name;
   const overview = bookmark
     ? bookmark.review ? "Ready to review" : `Resume · ${activeName ?? "Workout"}`
     : `${exerciseCount} lifts · ${planSets.reduce((n, count) => n + count, 0)} sets`;
+  const rows = source.exercises.map((lift, index) => {
+    const key = scheduledKey(lift);
+    const exercise = programDay.exercises.find(e => e.key === key);
+    const target = getTargetWeight(key, weights, cycleState, layoff.factor);
+    const pending = pendingEntry(lift, index, position, target);
+    const done = lift.sets.length >= targets[index];
+    const load = display(done ? lift.sets[lift.sets.length - 1]?.weight ?? pending.load : pending.load);
+    const unavailable = !done && platesReady && usesBarbell(lift) && !!load && !calculate(load).available;
+    return { key, lift, exercise, index, done, unavailable, load, reps: pending.reps };
+  });
+  const waiting = rows[position.index];
+  const entry = !bookmark || !waiting || bookmark.review ? undefined : waiting.done
+    ? `${waiting.lift.name} · All sets logged`
+    : `Set ${waiting.lift.sets.length + 1} of ${targets[position.index]} · ${setLabel(waiting.lift, waiting.load, units, waiting.reps)}${waiting.lift.type === "black" ? "+" : ""}`;
+  const unavailable = rows.filter(row => row.unavailable).length;
+  const canBegin = preparation.ready && !preparation.problem;
   const dayPadded = String(cycleState.next_day).padStart(2, "0");
   const todayLabel = cycleState.is_deload ? "DELOAD" : `DAY ${cycleState.next_day}`;
   return (
@@ -170,43 +198,53 @@ export default function TodayScreen() {
 
         <BackupStatus />
 
-        {/* EXERCISE LIST */}
-        {programDay.exercises.map((exercise, idx) => {
+        {preparation.problem ? (
+          <PlanRecovery retry={preparation.retry} reset={() => { void preparation.save().catch(preparation.retry); }} />
+        ) : preparation.ready && (
+          <DayDashboard session={source} targets={targets} position={position} entry={entry} />
+        )}
+
+        {!currentSession && unavailable > 0 && (
+          <Pressable style={styles.plateAlert} accessibilityRole="button" onPress={() => setPreparing(true)}>
+            <Text style={styles.alertText}>Check plates for {unavailable} {unavailable === 1 ? "lift" : "lifts"} · See available weights ›</Text>
+          </Pressable>
+        )}
+
+        {rows.map(({ key, lift, exercise, index, load, unavailable, done }) => {
+          if (!exercise) return null;
           const target = liftTarget(exercise, {
             history, cycle: cycleState, factor: layoff.factor, units, base, weights,
           });
-          const active = currentSession?.day === programDay.day
-            ? currentSession.exercises.find(item => scheduledKey(item) === exercise.key)
-            : undefined;
-          const lift = active ?? exercise;
-          const swap = active?.replaces ? active : undefined;
-          const paired = !!swap && pairedLift(swap);
-          const swappedWeight = swap ? display(swap.sets[swap.sets.length - 1]?.weight ?? swap.startingWeight ?? 0) : 0;
-          const pairInfo = paired ? `${pairLabel(swappedWeight, units)}. ` : "";
-          const suggestion = swap ? {
-            ...target,
-            weight: swappedWeight,
-            cue: `Today for ${exercise.name}`,
-            reason: `${pairInfo}${earlierCount(swap) + swap.sets.length} of ${target.sets} sets logged. Resume to switch back. ${exercise.name} returns automatically next time.`,
+          const paired = pairedLift(lift);
+          const pair = pairing(source.pairs, key);
+          const mate = pair && rows.find(row => row.key === partner(pair, key));
+          const count = earlierCount(lift) + lift.sets.length;
+          const custom = target.weight !== null && target.weight !== load;
+          const suggestion = lift.replaces ? {
+            ...target, weight: load, cue: `Today for ${exercise.name}`,
+            reason: `${paired ? pairLabel(load, units) + ". " : ""}${count} of ${target.sets} sets logged. ${bookmark ? "Resume" : "Tap Edit Plan"} and choose Swap to switch back. ${exercise.name} returns automatically next time.`,
+          } : custom ? {
+            ...target, weight: load, cue: "Today only",
+            reason: `The plan calls for ${target.weight} ${units}. This workout uses the weight you chose.`,
           } : target;
+          const status = [
+            bookmark && !done && `${lift.sets.length}/${targets[index]} logged${position.skipped.includes(index) ? " · Skipped" : ""}`,
+            !!earlierCount(lift) && `${earlierCount(lift)} earlier kept`,
+            mate && `Paired with ${mate.lift.name}`, unavailable && "Check plates",
+          ].filter(Boolean).join(" · ");
           return (
-            <ExerciseCard
-              key={lift.key}
-              liftKey={lift.key}
-              name={lift.name}
-              sets={suggestion.sets}
-              reps={lift.reps}
-              weight={suggestion.weight ?? 0}
-              suggestion={suggestion}
-              type={lift.type}
-              isResting={suggestion.sets === 0}
-              units={units}
-              isChinups={isChinupsKey(lift.key)}
-              paired={paired}
-              index={idx}
-            />
+            <ExerciseCard key={key} liftKey={lift.key} name={lift.name}
+              sets={targets[index]} reps={lift.reps} weight={load} suggestion={suggestion}
+              type={lift.type} isResting={false} units={units} isChinups={isChinupsKey(lift.key)}
+              paired={paired} index={index} isActive={!!bookmark && !position.review && index === position.index}
+              isDone={done} status={status} />
           );
         })}
+        {programDay.exercises.filter((_, i) => planSets[i] === 0).map((lift, index) => (
+          <ExerciseCard key={lift.key} liftKey={lift.key} name={lift.name} sets={0}
+            reps={lift.reps} weight={0} type={lift.type} isResting units={units}
+            isChinups={isChinupsKey(lift.key)} index={index + rows.length} />
+        ))}
 
         {/* NUTRITION CARD */}
         {nutritionTargets && Object.values(nutritionTargets).every(Number.isFinite) && (
@@ -229,21 +267,22 @@ export default function TodayScreen() {
         </Pressable>
       </ScrollView>
 
-      {/* CTA SLAB */}
-      {currentSession ? (
-        <Pressable
-          style={({ pressed }) => [styles.ctaSlab, pressed && styles.ctaPressed]}
-          onPress={() => { dismissCelebration(); router.push("/workout"); }}
-        >
-          <Text style={styles.ctaText}>RESUME {"▸"}</Text>
+      <View style={styles.startRow}>
+        {!currentSession && (
+          <Pressable style={styles.prepare} disabled={!canBegin} accessibilityRole="button"
+            accessibilityLabel="Prepare workout" onPress={() => setPreparing(true)}>
+            <Text style={styles.prepareText}>{preparation.selected ? "EDIT PLAN" : "PREPARE"}</Text>
+          </Pressable>
+        )}
+        <Pressable accessibilityRole="button" disabled={!canBegin}
+          style={({ pressed }) => [styles.ctaSlab, (!canBegin || pressed) && styles.ctaPressed]}
+          onPress={() => { dismissCelebration(); setPreparing(false); router.push("/workout"); }}>
+          <Text style={styles.ctaText}>{currentSession ? "RESUME ▸" : "BEGIN ▸"}</Text>
         </Pressable>
-      ) : (
-        <Pressable
-          style={({ pressed }) => [styles.ctaSlab, pressed && styles.ctaPressed]}
-          onPress={() => { dismissCelebration(); router.push("/workout"); }}
-        >
-          <Text style={styles.ctaText}>BEGIN {"▸"}</Text>
-        </Pressable>
+      </View>
+      {preparing && !currentSession && preparation.standard && (
+        <Preparation key={plan.stamp} cycle={cycleState} initial={plan} standard={preparation.standard}
+          weights={weights} factor={layoff.factor} onSave={preparation.save} onClose={() => setPreparing(false)} />
       )}
 
       {/* PROGRAM INFO MODAL — FORGE STYLE */}
@@ -441,7 +480,14 @@ const styles = StyleSheet.create({
   },
 
   // ── CTA SLAB ──
+  plateAlert: { paddingHorizontal: 16, minHeight: 44, justifyContent: "center", backgroundColor: colors.accentGlow },
+  alertText: { fontFamily: fonts.medium, fontSize: 14, color: colors.pr },
+  startRow: { flexDirection: "row" },
+  prepare: { width: "38%", minHeight: 52, alignItems: "center", justifyContent: "center",
+    backgroundColor: colors.surfaceElevated, borderTopWidth: 1, borderTopColor: colors.hairlineStrong },
+  prepareText: { color: colors.accentHot, fontFamily: fonts.monoBold, fontSize: 14, letterSpacing: 1 },
   ctaSlab: {
+    flex: 1,
     backgroundColor: colors.accent,
     paddingVertical: 18,
     alignItems: "center",

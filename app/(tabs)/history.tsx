@@ -8,6 +8,7 @@ import { volume } from "../../src/measures";
 import { useWorkoutHistory } from "../../src/hooks/useWorkoutHistory";
 import { editSavedSet } from "../../src/hooks/useWorkout";
 import { dismissCelebration } from "../../src/components/RecordCelebration";
+import { WorkoutReportButton } from "../../src/components/WorkoutComparison";
 import { SetEditor } from "../../src/components/SetEditor";
 import { useMeasures } from "../../src/hooks/useMeasures";
 import { durationLabel, elapsedClock, workoutSeconds } from "../../src/utils/date";
@@ -296,6 +297,7 @@ function SessionDetail({ workout }: { workout: WorkoutLogRow }) {
       <Text style={styles.duration}>
         {elapsed == null ? "Duration wasn’t recorded" : `Duration  ${elapsedClock(elapsed)}  ·  Includes rests`}
       </Text>
+      <WorkoutReportButton workout={workout} />
       <Text style={styles.editHint}>TAP A SET TO EDIT · {units.toUpperCase()}</Text>
       {editing && <SetEditor key={workout.id} saved lifts={[editing.lift]} initial={editing}
         onClose={() => setEditing(null)}

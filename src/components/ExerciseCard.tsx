@@ -4,6 +4,7 @@ import { ExerciseType } from "../types";
 import type { LiftTarget } from "../targets";
 import { eachWeight } from "../setEntry";
 import { GuideButton } from "./ExerciseGuide";
+import { LiftProgressLink } from "./LiftInsights";
 import { LiftRest } from "./LiftRest";
 import { PinnedNote, SetupNote } from "./SetupNote";
 import { colors, fonts } from "../theme";
@@ -23,6 +24,7 @@ interface ExerciseCardProps {
   isActive?: boolean;
   isDone?: boolean;
   suggestion?: LiftTarget;
+  status?: string;
 }
 
 export function ExerciseCard({
@@ -40,6 +42,7 @@ export function ExerciseCard({
   isActive = false,
   isDone = false,
   suggestion,
+  status,
 }: ExerciseCardProps) {
   const [expanded, setExpanded] = useState(false);
   const indexLabel = String(index + 1).padStart(2, "0");
@@ -54,71 +57,51 @@ export function ExerciseCard({
 
   if (isResting) {
     return (
-      <View style={[styles.row, styles.rowResting]}>
-        <Text style={[styles.indexNum, styles.indexResting]}>{indexLabel}</Text>
-        <View style={styles.center}>
-          <Text style={styles.nameResting} numberOfLines={1}>{name}</Text>
-          <Text style={styles.schemeResting}>REST THIS WEEK</Text>
+      <View style={styles.row}>
+        <View style={[styles.body, styles.rowResting]}>
+          <Text style={[styles.indexNum, styles.indexResting]}>{indexLabel}</Text>
+          <View style={styles.center}>
+            <Text style={styles.nameResting} numberOfLines={1}>{name}</Text>
+            <Text style={styles.schemeResting}>REST THIS WEEK</Text>
+          </View>
+          <View style={styles.right}>
+            <Text style={styles.restLabel}>REST</Text>
+          </View>
         </View>
-        <View style={styles.right}>
-          <Text style={styles.restLabel}>REST</Text>
-        </View>
+        <GuideButton liftKey={liftKey} name={name} />
       </View>
     );
   }
 
-  const row = (
-    <View
-      style={[
-        styles.row,
-        isActive && styles.rowActive,
-        isDone && styles.rowDone,
-      ]}
-    >
-      <Text
-        style={[
-          styles.indexNum,
-          isActive && styles.indexActive,
-          isDone && styles.indexDone,
-        ]}
-      >
-        {indexLabel}
-      </Text>
-      <View style={styles.center}>
-        {isDone ? (
-          <>
-            <Text style={[styles.name, styles.textDone]} numberOfLines={1}>{name}</Text>
-            <Text style={styles.doneLabel}>{"✓"} LOGGED</Text>
-          </>
-        ) : (
-          <>
-            <Text style={styles.name} numberOfLines={2}>{name}</Text>
-            <Text style={styles.scheme}>{scheme}</Text>
-            {suggestion && (
-              <Text style={styles.cue}>{suggestion.cue} {expanded ? "−" : "›"}</Text>
-            )}
-          </>
-        )}
-      </View>
-      <View style={styles.right}>
-        <Text style={[styles.weight, isDone && styles.textDone]}>{weightLabel}</Text>
-        <Text style={[styles.unit, isDone && styles.textDone]}>{unitLabel}</Text>
-      </View>
-    </View>
-  );
-  if (!suggestion) return row;
   return (
     <View>
-      <Pressable onPress={() => setExpanded(!expanded)}
-        accessibilityRole="button" accessibilityState={{ expanded }}
-        accessibilityHint="Shows the target, exercise guide, setup note and rest timer">
-        {row}
-      </Pressable>
+      <View style={[styles.row, isActive && styles.rowActive]}>
+        <Pressable onPress={() => setExpanded(!expanded)} style={styles.body}
+          disabled={!suggestion} accessibilityRole="button" accessibilityState={{ expanded }}
+          accessibilityHint="Shows target details, progress, setup note and rest timer">
+          <Text style={[styles.indexNum, isActive && styles.indexActive]}>{indexLabel}</Text>
+          <View style={styles.center}>
+            <Text style={[styles.name, isDone && styles.textDone]}>{name}</Text>
+            <Text style={isDone ? styles.doneLabel : styles.scheme}>{isDone ? "✓ LOGGED" : scheme}</Text>
+            {!!status && <Text style={styles.status}>{status}</Text>}
+            {suggestion && !isDone && (
+              <Text style={styles.cue}>{suggestion.cue} {expanded ? "−" : "›"}</Text>
+            )}
+          </View>
+          <View style={styles.right}>
+            <Text style={[styles.weight, isDone && styles.textDone]} adjustsFontSizeToFit numberOfLines={1}>
+              {weightLabel}
+            </Text>
+            <Text style={[styles.unit, isDone && styles.textDone]}>{unitLabel}</Text>
+          </View>
+        </Pressable>
+        <GuideButton liftKey={liftKey} name={name} />
+      </View>
       <PinnedNote lift={{ key: liftKey, name }} />
-      {expanded && (
+      {expanded && suggestion && (
         <View style={styles.explanation}>
           <Text style={styles.reason}>{suggestion.reason}</Text>
-          <GuideButton inline liftKey={liftKey} name={name} />
+          <LiftProgressLink liftKey={liftKey} name={name} reps={reps} />
           <View style={styles.actions}>
             <SetupNote inline lift={{ key: liftKey, name }} />
             <LiftRest lift={{ key: liftKey, name, type }} />
@@ -137,23 +120,21 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    paddingLeft: 12, paddingRight: 6,
     borderBottomWidth: 1,
     borderBottomColor: colors.hairline,
-    gap: 12,
+    gap: 10,
   },
+  body: { flex: 1, flexDirection: "row", alignItems: "center", paddingVertical: 12, gap: 8 },
+  status: { fontFamily: fonts.medium, fontSize: 13, color: colors.textSecondary, marginTop: 2 },
   rowActive: {
     backgroundColor: colors.accentGlow,
-  },
-  rowDone: {
-    opacity: 0.55,
   },
   rowResting: {
     opacity: 0.35,
   },
   indexNum: {
-    width: 28,
+    width: 18,
     fontFamily: fonts.mono,
     fontSize: 11,
     letterSpacing: 0.11 * 11, // 0.15em
@@ -161,9 +142,6 @@ const styles = StyleSheet.create({
   },
   indexActive: {
     color: colors.accent,
-  },
-  indexDone: {
-    color: colors.textTertiary,
   },
   indexResting: {
     color: colors.textTertiary,
@@ -200,6 +178,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   right: {
+    maxWidth: "34%",
     alignItems: "flex-end",
   },
   weight: {

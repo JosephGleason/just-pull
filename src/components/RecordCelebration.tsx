@@ -6,6 +6,9 @@ import { useSelector } from "@legendapp/state/react";
 import type { LiftWin } from "../records";
 import { colors, fonts } from "../theme";
 import { useMeasures } from "../hooks/useMeasures";
+import { WorkoutReportButton } from "./WorkoutComparison";
+import { useWorkoutHistory } from "../hooks/useWorkoutHistory";
+import { workoutStats } from "../workoutStats";
 import type { Units } from "../types";
 
 // A transient receipt for a local save. Opening History, re-rendering the
@@ -17,18 +20,22 @@ export function dismissCelebration() {
 }
 
 export function celebrateSave(saved?: { id: string; wins: LiftWin[] }) {
-  if (!saved?.wins.length) return dismissCelebration();
+  if (!saved) return dismissCelebration();
   receipt$.set(saved);
-  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+  if (saved.wins.length) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
 }
 
 export function RecordCelebration({ latestId, units }: { latestId?: string; units: Units }) {
   const { display } = useMeasures();
   const receipt = useSelector(receipt$);
-  if (!receipt || latestId !== receipt.id) return null;
+  const history = useWorkoutHistory();
+  const workout = history[history.length - 1];
+  if (!receipt || !workout || latestId !== receipt.id || workout.id !== receipt.id) return null;
+  const summary = workoutStats(workout);
   return (
     <View style={styles.banner} accessibilityLiveRegion="polite">
       <View style={styles.content}>
+        <Text style={styles.title}>DAY {workout.day} SAVED · {summary.logged}/{summary.total} SETS</Text>
         {receipt.wins.map(win => (
           <View key={win.key}>
             <Text style={styles.title}>
@@ -45,6 +52,7 @@ export function RecordCelebration({ latestId, units }: { latestId?: string; unit
             </Text>
           </View>
         ))}
+        <WorkoutReportButton workout={workout} />
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="Dismiss celebration"
         onPress={dismissCelebration} style={styles.close}>
@@ -57,7 +65,7 @@ export function RecordCelebration({ latestId, units }: { latestId?: string; unit
 const styles = StyleSheet.create({
   banner: { flexDirection: "row", backgroundColor: colors.prGlow, paddingLeft: 16,
     borderLeftWidth: 3, borderLeftColor: colors.pr, borderBottomWidth: 1, borderBottomColor: colors.hairline },
-  content: { flex: 1, gap: 14, paddingVertical: 14 },
+  content: { flex: 1, gap: 8, paddingTop: 14, paddingBottom: 2 },
   title: { fontFamily: fonts.monoBold, letterSpacing: 1.3, fontSize: 11, color: colors.pr },
   load: { fontFamily: fonts.display, color: colors.text, fontSize: 26, marginVertical: 2 },
   detail: { fontFamily: fonts.medium, fontSize: 14, color: colors.pr },

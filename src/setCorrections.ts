@@ -1,8 +1,7 @@
-import { getProgramDay, getSetsForWeek } from "./program";
-import { scheduledKey } from "./swaps";
+import { prescribed } from "./workoutStats";
 import { workoutDay } from "./utils/date";
 import type {
-  CurrentSessionData, ExerciseLog, ExerciseWeightInput, SetLog, WorkoutLogInput, WorkoutLogRow,
+  CurrentSessionData, ExerciseLog, ExerciseWeightInput, SetLog, WorkoutLogRow,
 } from "./types";
 
 export interface SetChange {
@@ -64,12 +63,6 @@ export function correctLiveSet(
     exercises: session.exercises.map((ex, i) => i === slot ? changed : ex),
   };
   return { data, status };
-}
-
-function prescribed(row: WorkoutLogInput, ex: ExerciseLog) {
-  if (ex.planned_sets != null) return ex.planned_sets;
-  const lift = getProgramDay(row.day).exercises.find(p => p.key === scheduledKey(ex));
-  return lift ? getSetsForWeek(lift, row.week, row.cycle % 6 === 0) : null;
 }
 
 // Fix only the selected workout and any later star for this movement that

@@ -7,10 +7,13 @@ import {
   TouchableOpacity,
   Alert,
   Platform,
-  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
+import { usePreparation } from "../src/hooks/usePreparation";
+import { nextAfterSet, nextForPair, pendingEntry, usesBarbell } from "../src/dayPlan";
+import { DayDashboard, PlanRecovery } from "../src/components/DayDashboard";
+import { PairEditor } from "../src/components/PairEditor";
 import { useWorkout, getTargetWeight } from "../src/hooks/useWorkout";
 import { advancePosition, openLift, positionAfterSet, resumePosition } from "../src/resume";
 import { syncState } from "@legendapp/state";
@@ -56,8 +59,6 @@ import { colors, typography, spacing, fonts } from "../src/theme";
 export default function WorkoutScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width, fontScale } = useWindowDimensions();
-  const narrowStatus = width / fontScale < 310;
   const sessionRow = useSelector(current_session$) as CurrentSessionRow | null;
   const currentSession: CurrentSessionData | null = sessionRow?.data ?? null;
   const cycleState = useTrainingCycle();
@@ -69,8 +70,12 @@ export default function WorkoutScreen() {
     () => computeLayoffReturn(history.map(w => w.date), toDate(today)),
     [history, today]
   );
-  const isLoading = !profile;
-  const { startWorkout, rememberPosition, markWarmup, swapExercise, logSet, editLiveSet, undoLastSet, failPr, finishWorkout, discardWorkout } = useWorkout();
+  const isLoading = !profile?.units;
+  const format = useMeasures();
+  const { base, units, display, store } = format;
+  const preparation = usePreparation(cycleState, base, !!currentSession);
+  const [pairingOpen, setPairingOpen] = useState(false);
+  const { startWorkout, changePairs, rememberPosition, markWarmup, swapExercise, logSet, editLiveSet, undoLastSet, failPr, finishWorkout, discardWorkout } = useWorkout();
   const hasStartedRef = useRef(false);
   const localReady = useSelector(() => syncState(current_session$).isPersistLoaded.get());
   const remoteReady = useSelector(() => syncState(current_session$).isLoaded.get());
@@ -110,11 +115,12 @@ export default function WorkoutScreen() {
   useEffect(() => {
     if (!localReady || isLoading || !cycleState || hasStartedRef.current) return;
     if (currentSession) hasStartedRef.current = true;
-    else if (remoteReady || offlineWait) {
-      hasStartedRef.current = true;
-      startWorkout();
+    else if ((remoteReady || offlineWait) && preparation.ready && !preparation.problem) {
+      startWorkout(preparation.selected, base);
+      hasStartedRef.current = !!current_session$.get()?.data;
     }
-  }, [localReady, remoteReady, offlineWait, isLoading, currentSession, cycleState, startWorkout]);
+  }, [localReady, remoteReady, offlineWait, isLoading, currentSession, cycleState, startWorkout,
+    preparation.ready, preparation.problem, preparation.selected, base]);
 
   // Elapsed workout time
   useEffect(() => {
@@ -131,14 +137,13 @@ export default function WorkoutScreen() {
   const currentExercise = exercises[currentExerciseIndex];
   const currentSetIndex = currentExercise?.sets.length ?? 0;
   const totalSets = targets[currentExerciseIndex] ?? 0;
-  const format = useMeasures();
-  const { units, display, store } = format;
   const finishedLift = currentSetIndex >= totalSets;
 
   // Target weight for current exercise
   const target =
     currentExercise && cycleState
-      ? currentExercise.startingWeight ?? getTargetWeight(currentExercise.key, weights, cycleState, layoff.factor)
+      ? (currentExercise.replaces ? currentExercise.startingWeight : undefined)
+        ?? getTargetWeight(currentExercise.key, weights, cycleState, layoff.factor)
       : 0;
 
   const targetWeight = display(target);
@@ -164,11 +169,13 @@ export default function WorkoutScreen() {
   const isChinups = currentExercise?.key.startsWith("chinups") ?? false;
   const { gym } = useGym();
   const { rack, calculate, ready: rackReady } = usePlates(units);
-  const isBarbell = !isChinups && !currentExercise?.replaces && currentExercise?.type !== "black";
+  const isBarbell = !!currentExercise && usesBarbell(currentExercise);
   const last = currentExercise?.sets[currentSetIndex - 1];
-  const startingLoad = last && !last.failed && last.reps >= currentExercise.reps ? display(last.weight) : targetWeight;
-  const load = draft?.load != null ? display(draft.load) : startingLoad;
-  const reps = draft?.reps ?? currentExercise?.reps ?? 0;
+  const pending = currentExercise && pendingEntry(currentExercise, currentExerciseIndex, position, target);
+  const load = display(pending?.load ?? 0);
+  const reps = pending?.reps ?? 0;
+  const partner = currentSession && !finishedLift
+    ? nextForPair(currentSession, targets, currentExerciseIndex, skipped) : undefined;
   function updateDraft(change: { load?: number; reps?: number }) {
     const fresh = current_session$.get()?.data as CurrentSessionData | undefined;
     if (!fresh) return;
@@ -234,13 +241,14 @@ export default function WorkoutScreen() {
   // Keep the guard on this screen so it also covers transitions between lifts.
   const lastTapAt = useRef(0);
   function handleCompleteSet(set: SetLog) {
-    if (!cycleState || !currentExercise || finishedLift) return;
+    if (!cycleState || !currentSession || !currentExercise || finishedLift) return;
     const now = Date.now();
     if (now - lastTapAt.current < 500) return;
-    const weight = store(set.weight, target, last?.weight);
+    const weight = store(set.weight, draft?.load, target, last?.weight, currentExercise.startingWeight);
     const goal = isPrAttempt ? weights[currentExercise.key]?.pr ?? undefined : undefined;
     const { seconds } = liftRest(gym, currentExercise, profile);
-    const next = positionAfterSet(position, currentSetIndex + 1 >= totalSets, nextIndex, seconds, now);
+    const route = nextAfterSet(currentSession, targets, position, seconds);
+    const next = positionAfterSet(position, route.index !== currentExerciseIndex, route.index, route.seconds, now);
     if (!logSet(currentExerciseIndex, { ...set, weight }, currentSetIndex, currentExercise.key, goal, next)) return;
     lastTapAt.current = now;
 
@@ -298,6 +306,13 @@ export default function WorkoutScreen() {
     }
   };
 
+  if (!currentSession && preparation.problem) {
+    return (
+      <View style={styles.loadingContainer}>
+        <PlanRecovery retry={preparation.retry} reset={preparation.useDefault} />
+      </View>
+    );
+  }
   // Loading state
   if (isLoading || !currentSession || !cycleState) {
     return (
@@ -344,25 +359,26 @@ export default function WorkoutScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <View style={styles.statusStrip}>
-        <View style={styles.live}>
-          <Text style={styles.statusLabel} accessibilityLabel="Live workout">{narrowStatus ? "●" : "● LIVE"}</Text>
-          {elapsedTime ? <Text style={styles.elapsedTime} numberOfLines={1} adjustsFontSizeToFit>{elapsedTime}</Text> : null}
-        </View>
-        <LiftRest key={currentExercise.key} lift={currentExercise} upcoming={!finishedLift && (timer.isRunning || timer.isComplete)} />
-        <View>
-          <TouchableOpacity
-            onPress={confirmDiscard}
-            accessibilityLabel="Discard workout"
-            accessibilityRole="button"
-            style={styles.discardActive}
-          >
-            <Text style={styles.discardActiveText}>DISCARD</Text>
-          </TouchableOpacity>
-        </View>
+        <DayDashboard session={currentSession} targets={targets} position={position} elapsed={elapsedTime} />
+        <LiftRest key={currentExercise.key} lift={currentExercise}
+          deferred={!!partner && !partner.rest} upcoming={!finishedLift && (timer.isRunning || timer.isComplete)} />
+        <TouchableOpacity accessibilityLabel="Manage supersets" accessibilityRole="button"
+          onPress={() => setPairingOpen(true)} style={styles.discardActive}>
+          <Text style={styles.pairText}>{currentSession.pairs?.length ? "PAIRS" : "PAIR"}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={confirmDiscard} accessibilityLabel="Discard workout"
+          accessibilityRole="button" style={styles.discardActive}>
+          <Text style={styles.discardActiveText}>DISCARD</Text>
+        </TouchableOpacity>
       </View>
+      {pairingOpen && (
+        <PairEditor session={currentSession} targets={targets} onClose={() => setPairingOpen(false)}
+          onSave={pairs => changePairs(currentSession.started_at, pairs)} />
+      )}
 
       <ExerciseProgressStrip
         exercises={exercises}
+        pairs={currentSession.pairs}
         targets={targets}
         currentIndex={currentExerciseIndex}
         skipped={skipped}
@@ -378,6 +394,7 @@ export default function WorkoutScreen() {
           progress={timer.progress}
           onDismiss={timer.dismiss}
           onAdjust={timer.adjust}
+          liftKey={currentExercise.key}
           nextExercise={currentExercise.name}
           prescription={
             finishedLift
@@ -395,7 +412,7 @@ export default function WorkoutScreen() {
         weight={targetWeight}
         currentWeight={load}
         setWeight={(value, count) => updateDraft({
-          load: store(value, target, last?.weight), ...(count != null ? { reps: count } : {}),
+          load: store(value, draft?.load, target, last?.weight, currentExercise.startingWeight), ...(count != null ? { reps: count } : {}),
         })}
         reps={reps}
         setReps={value => updateDraft({ reps: value })}
@@ -408,6 +425,7 @@ export default function WorkoutScreen() {
           currentExercise.key, warmup, checked, delta)}
         units={units}
         isChinups={isChinups}
+        pairedNext={partner ? `${partner.rest && liftRest(gym, currentExercise, profile).seconds ? "After rest" : "No rest"} → ${exercises[partner.index].name}` : undefined}
         onComplete={handleCompleteSet}
         onSwap={handleSwap}
         onSkip={skipExercise}
@@ -441,35 +459,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: spacing.md,
-    gap: 6,
-    minHeight: 44,
+    paddingLeft: 10, paddingRight: 4, gap: 3, minHeight: 46,
   },
-  statusLabel: {
-    color: colors.accent,
-    fontFamily: fonts.mono,
-    fontSize: 10,
-    letterSpacing: 1.6,
-  },
-  elapsedTime: {
-    flexShrink: 1,
-    color: "#B9B4AA",
-    fontFamily: fonts.mono,
-    fontSize: 11,
-    textAlign: "right",
-  },
-  live: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
   discardActive: {
-    minHeight: 44,
-    justifyContent: "center",
-    paddingHorizontal: spacing.sm,
+    minHeight: 44, minWidth: 44, justifyContent: "center", alignItems: "center", paddingHorizontal: 4,
   },
-  discardActiveText: {
-    color: colors.textSecondary,
-    fontFamily: fonts.mono,
-    fontSize: 10,
-    letterSpacing: 1.6,
-  },
+  pairText: { color: colors.accentHot, fontFamily: fonts.monoBold, fontSize: 12 },
+  discardActiveText: { color: colors.textSecondary, fontFamily: fonts.mono, fontSize: 11 },
   undoToast: {
     backgroundColor: colors.surface,
     paddingHorizontal: spacing.md,

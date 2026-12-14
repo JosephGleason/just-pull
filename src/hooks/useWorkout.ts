@@ -4,7 +4,9 @@ import * as Haptics from "expo-haptics";
 import { batch } from "@legendapp/state";
 import { CurrentSessionData, WorkoutPosition, ExerciseLog, SessionExercise, SetLog, WorkoutLogInput, WorkoutLogRow, ProgramExercise, ExerciseWeightInput, CycleStateInput } from "../types";
 import { getProgramDay, getSetsForWeek } from "../program";
-import { changeMovement, earlierCount, type SwapChoice } from "../swaps";
+import { pairsAfterSet, plannedSession, validPairs, type DayPlan } from "../dayPlan";
+import type { LiftPair, Units } from "../types";
+import { changeMovement, earlierCount, scheduledKey, type SwapChoice } from "../swaps";
 import { reviewExercises, getSetTargets } from "../workoutProgress";
 import { advanceCycleState, resetPrsForNewCycle } from "./useCycleState";
 import { weights$, cycle_state$, current_session$, increments$, workouts$ } from "../lib/store";
@@ -68,22 +70,37 @@ export function useWorkout() {
   const lastWeightsSnapshotRef = useRef<Record<string, ExerciseWeightInput> | null>(null);
   const sessionStartWeightsRef = useRef<Record<string, ExerciseWeightInput> | null>(null);
 
-  const startWorkout = () => {
+  const startWorkout = (plan?: DayPlan, base: Units = "lb") => {
     const cycleState = cycle_state$.get();
     if (!cycleState || cycleState.id !== auth$.uid.get() || current_session$.get()?.data) return;
 
     const currentWeights = weights$.get() ?? {};
+    const prepared = plan && plannedSession(cycleState, base, plan);
+    if (plan && !prepared) return;
     sessionStartWeightsRef.current = { ...currentWeights };
-    const exercises = buildSessionExercises(cycleState, currentWeights);
     const sessionData: CurrentSessionData = {
+      ...(prepared ?? {
+        day: cycleState.next_day, week: cycleState.week_number, cycle: cycleState.cycle_number,
+        exercises: buildSessionExercises(cycleState, currentWeights),
+      }),
       started_at: new Date().toISOString(),
-      day: cycleState.next_day,
-      week: cycleState.week_number,
-      cycle: cycleState.cycle_number,
-      exercises,
     };
-    current_session$.set({ id: (cycleState as any).id, data: sessionData } as any);
+    current_session$.set({ id: cycleState.id, data: sessionData } as any);
   };
+
+  function changePairs(startedAt: string, pairs: LiftPair[]) {
+    const session = ownSession(startedAt)?.data as CurrentSessionData | undefined;
+    if (!session || !validPairs(pairs, session.exercises.map(scheduledKey))) return false;
+    current_session$.data.set({ ...session, pairs });
+    // Undoing the last set should preserve a later pairing decision.
+    if (lastSessionSnapshotRef.current?.started_at === startedAt) {
+      const before = lastSessionSnapshotRef.current;
+      lastSessionSnapshotRef.current = { ...before, pairs: pairs.map(pair =>
+        before.pairs?.find(p => p.first === pair.first && p.second === pair.second && p.restEach === pair.restEach)
+          ?? pair) };
+    }
+    return true;
+  }
 
   function rememberPosition(startedAt: string, position: WorkoutPosition) {
     const active = ownSession(startedAt);
@@ -144,7 +161,8 @@ export function useWorkout() {
 
     // Never turn navigation, a stale screen or an extra tap into another set.
     if (expectedIndex !== undefined && expectedIndex !== exercise.sets.length) return false;
-    const limit = getSetTargets(currentData, cycle.is_deload)[exerciseIndex];
+    const targets = getSetTargets(currentData, cycle.is_deload);
+    const limit = targets[exerciseIndex];
     if (exercise.sets.length >= limit || !Number.isSafeInteger(set.reps) || set.reps < 0 ||
         (set.reps === 0 && !set.failed) || !Number.isFinite(set.weight) || set.weight < 0) return false;
 
@@ -169,6 +187,7 @@ export function useWorkout() {
     const attempt = goal ?? (set.is_pr ? weights$[exercise.key].get()?.pr : null);
     const updatedData: CurrentSessionData = {
       ...currentData, exercises: updatedExercises, ...(position ? { position } : {}),
+      ...(currentData.pairs?.length ? { pairs: pairsAfterSet(currentData, targets, exerciseIndex) } : {}),
       ...(!exercise.replaces && attempt != null
         ? { attempts: { ...currentData.attempts, [exercise.key]: attempt } } : {}),
     };
@@ -200,8 +219,21 @@ export function useWorkout() {
     const previous = lastSessionSnapshotRef.current;
     const active = ownSession(previous.started_at);
     if (!active) return false;
+    // A lifter may type the partner's next weight before pressing Undo.
+    // Reopen the undone set but retain unlogged entries for every other lift.
+    const original = previous.position;
+    const latest = active.data.position;
+    const drafts = { ...original?.otherDrafts, ...latest?.otherDrafts };
+    if (latest?.draft) drafts[latest.index] = latest.draft;
+    const index = original?.index ?? previous.exercises.findIndex((ex, i) =>
+      ex.sets.length < active.data.exercises[i].sets.length);
+    delete drafts[index];
+    const position = original && { ...original, rest: undefined };
     current_session$.data.set({
-      ...previous, warmups: active.data.warmups, position: previous.position && { ...previous.position, rest: undefined },
+      ...previous, warmups: active.data.warmups,
+      position: Object.keys(drafts).length && index >= 0
+        ? { index, skipped: [], review: false, ...position, otherDrafts: drafts }
+        : position,
     });
     // Roll back any failPr mutation that accompanied the undone set.
     if (lastWeightsSnapshotRef.current) {
@@ -330,6 +362,7 @@ export function useWorkout() {
 
   return {
     startWorkout,
+    changePairs,
     rememberPosition,
     markWarmup,
     swapExercise,

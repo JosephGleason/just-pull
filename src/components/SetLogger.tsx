@@ -39,6 +39,7 @@ interface SetLoggerProps {
   onSkip: () => void;
   onEdit: () => void;
   onNext: () => void;
+  pairedNext?: string;
   nextExercise?: string;
 }
 
@@ -146,6 +147,7 @@ export function SetLogger({
   onSwap,
   onNext,
   onEdit,
+  pairedNext,
   nextExercise,
 }: SetLoggerProps) {
   const { calculate, ready: rackReady } = usePlates(units);
@@ -155,7 +157,7 @@ export function SetLogger({
   const [showPlates, setShowPlates] = useState(false);
   const [showWarmup, setShowWarmup] = useState(false);
   const [space, setSpace] = useState(500);
-  const extra = (plan && !plan.available ? 50 : 0) + (exercise.replaces ? 40 : 0);
+  const extra = (pairedNext ? 28 : 0) + (exercise.name.length > 8 ? 24 : 0) + (plan && !plan.available ? 50 : 0) + (exercise.replaces ? 40 : 0);
   const compact = space - extra < 465;
   const tight = space - extra < 385;
   const { sets, name, type, reps: targetReps } = exercise;
@@ -275,6 +277,7 @@ export function SetLogger({
           <SetupNote lift={exercise} />
           <SwapExercise exercise={exercise} totalSets={totalSets} units={units} onSwap={onSwap} />
         </View>
+        {!!pairedNext && <Text style={styles.swapInfo}>SUPERSET · {pairedNext}</Text>}
         {(exercise.replaces || exercise.earlier?.length) ? (
           <Text style={styles.swapInfo}>
             {exercise.replaces ? `SWAP FOR ${scheduledName(exercise).toUpperCase()}` : "BACK ON PLAN"}
@@ -439,7 +442,7 @@ export function SetLogger({
         </GymSheet>
       )}
       {showWarmup && warmup && (
-        <WarmupSuggestion key={warmup.id} name={name} plan={warmup} checked={checked} units={units}
+        <WarmupSuggestion key={warmup.id} name={name} liftKey={exercise.key} plan={warmup} checked={checked} units={units}
           onChange={onWarmup} onDismiss={() => setShowWarmup(false)} />
       )}
     </View>

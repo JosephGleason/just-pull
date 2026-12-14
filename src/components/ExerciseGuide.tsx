@@ -85,15 +85,15 @@ export function GuideSheet({ id, onClose, onBack }: {
   );
 }
 
-export function GuideButton({ liftKey, name, inline = false }: {
-  liftKey: string; name: string; inline?: boolean;
+export function GuideButton({ liftKey, name, inline = false, context }: {
+  liftKey: string; name: string; inline?: boolean; context?: "warm-up" | "rest" | "preparation";
 }) {
   const [open, setOpen] = useState(false);
   const id = guideKey(liftKey);
   if (!id) return null;
   return (
     <>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Exercise guide for ${name}`}
+      <Pressable accessibilityRole="button" accessibilityLabel={`Exercise guide for ${name}${context ? " during " + context : ""}`}
         style={inline ? styles.inline : styles.trigger} onPress={() => setOpen(true)}>
         <Text style={styles.link}>{inline ? "EXERCISE GUIDE ›" : "GUIDE"}</Text>
       </Pressable>

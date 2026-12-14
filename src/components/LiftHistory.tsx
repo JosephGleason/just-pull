@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { View, Text, Modal, TouchableOpacity, ScrollView, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LiftProgressLink } from "./LiftInsights";
 import { pairedLift, setLabel } from "../setEntry";
 import type { ExerciseLog, Units } from "../types";
 import type { PreviousLift } from "../workoutProgress";
@@ -79,6 +80,7 @@ export function LiftHistory({ exercise, previous, units, short }: Props) {
                 </TouchableOpacity>
               </View>
               <ScrollView>
+                <LiftProgressLink liftKey={exercise.key} name={exercise.name} reps={exercise.reps} />
                 {sessions.map((session, i) => (
                   <View key={i} style={styles.group}>
                     <Text style={styles.date}>

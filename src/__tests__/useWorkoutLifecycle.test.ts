@@ -1,5 +1,6 @@
 import React from "react";
 import { act, create } from "react-test-renderer";
+import { moveSlot, regularPlan } from "../dayPlan";
 import { planWarmups } from "../warmups";
 import { createPlateCalculator, defaultRack } from "../utils/plates";
 import type { useWorkout as useWorkoutType } from "../hooks/useWorkout";
@@ -511,4 +512,39 @@ test("warm-up checks survive reopening, reject stale taps and never become worki
   const saved = workouts$.get()["test-uuid"];
   expect(saved.exercises[0].sets).toHaveLength(1);
   expect(saved.warmups).toBeUndefined();
+});
+
+test("an active superset owns the order, keeps a partner draft on undo and saves no planning metadata", () => {
+  seed();
+  const r = renderWorkout().current;
+  const plan = moveSlot(regularPlan(cycle_state$.get(), "lb"), "bb_rows_4", -1);
+  const pair = { first: "deadlift_4", second: "bb_rows_4", restEach: false };
+  plan.pairs = [pair];
+  plan.slots[0] = { key: pair.first, load: 230 };
+  r.startWorkout(plan, "kg");
+  expect(current_session$.get()).toBeUndefined();
+  r.startWorkout(plan, "lb");
+  const session = () => current_session$.get().data;
+  const start = session().started_at;
+  expect(session().exercises[1].key).toBe(pair.second);
+  expect(r.changePairs("stale", [])).toBe(false);
+  expect(r.changePairs(start, [pair, pair])).toBe(false);
+  const next = { index: 1, review: false, skipped: [] };
+  expect(r.logSet(0, goodSet, 0, pair.first, 235, next)).toBe(true);
+  expect(session().pairs[0].waitingFor).toBe(pair.second);
+  const draft = { key: pair.second, setIndex: 0, load: 130, reps: 6 };
+  expect(r.rememberPosition(start, { ...next, draft })).toBe(true);
+  expect(r.changePairs(start, session().pairs)).toBe(true);
+  expect(r.undoLastSet()).toBe(true);
+  expect(session().position).toMatchObject({ index: 0, otherDrafts: { 1: draft } });
+  expect(session().pairs[0].waitingFor).toBeUndefined();
+  expect(session().exercises[0].startingWeight).toBe(230);
+  r.logSet(0, goodSet, 0, pair.first, 235, { ...next, draft });
+  expect(renderWorkout().current.changePairs(start, [])).toBe(true);
+  expect(session().position.draft).toEqual(draft);
+  r.finishWorkout();
+  expect(r.changePairs(start, [pair])).toBe(false);
+  expect(JSON.stringify(workouts$.get())).not.toMatch(/startingWeight|waitingFor|pairs|otherDrafts|position/);
+  expect(weights$.deadlift_4.get()).toMatchObject({ working: 225, pr: 235, pr_status: "pending" });
+  expect(cycle_state$.get().next_day).toBe(2);
 });

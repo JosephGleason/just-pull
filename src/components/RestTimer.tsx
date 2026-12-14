@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { GuideButton } from "./ExerciseGuide";
 import { usePhoneTimer } from "../hooks/usePhoneTimer";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, fonts } from "../theme";
@@ -13,6 +14,7 @@ interface RestTimerProps {
   progress: number;
   onDismiss: () => void;
   onAdjust: (seconds: number) => void;
+  liftKey: string;
   nextExercise: string;
   prescription: string;
   plates: string | null;
@@ -26,6 +28,7 @@ export function RestTimer({
   progress,
   onDismiss,
   onAdjust,
+  liftKey,
   nextExercise,
   prescription,
   plates,
@@ -148,8 +151,13 @@ export function RestTimer({
                 </View>
               )}
               <View style={styles.preview}>
-                <Text style={styles.label}>PROGRAM TARGET</Text>
-                <Text style={styles.exercise}>{nextExercise.toUpperCase()}</Text>
+                <View style={styles.targetRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.label}>UP NEXT</Text>
+                    <Text style={styles.exercise}>{nextExercise.toUpperCase()}</Text>
+                  </View>
+                  <GuideButton name={nextExercise} liftKey={liftKey} context="rest" />
+                </View>
                 <Text style={styles.prescription}>{prescription}</Text>
                 {plates && <Text style={styles.plates}>{plates}</Text>}
               </View>
@@ -228,6 +236,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginBottom: 20,
   },
+  targetRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   preview: { borderBottomWidth: 1, borderBottomColor: colors.hairlineStrong, paddingVertical: 24 },
   exercise: { fontFamily: fonts.display, fontSize: 32, marginTop: 6, color: colors.text },
   prescription: { fontFamily: fonts.bold, fontSize: 20, color: colors.text, marginTop: 4 },

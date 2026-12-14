@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTrainingCycle } from "../../src/hooks/useTrainingPlan";
 import { WeeklyReport } from "../../src/components/WeeklyReport";
+import { LiftInsights } from "../../src/components/LiftInsights";
 import { LiftHistory } from "../../src/components/LiftHistory";
 import { recentSwaps } from "../../src/workoutProgress";
 import { NextTargets } from "../../src/components/NextTargets";
@@ -32,7 +33,7 @@ const LIFT_GROUPS = [
   { label: "ROW", keys: ["bb_rows_4", "bb_rows_8"] },
 ] as const;
 
-const SECTIONS = ["Week", "Targets", "Strength"] as const;
+const SECTIONS = ["Week", "Targets", "Strength", "Lifts"] as const;
 
 export default function ProgressScreen() {
   const insets = useSafeAreaInsets();
@@ -47,13 +48,13 @@ export default function ProgressScreen() {
           <TouchableOpacity key={name} style={[styles.section, name === selected && styles.selected]}
             onPress={() => router.setParams({ section: name })}
             accessibilityRole="tab" accessibilityState={{ selected: selected === name }}>
-            <Text style={[styles.sectionName, name === selected && styles.selectedName]}>{name.toUpperCase()}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.sectionName, name === selected && styles.selectedName]}>{name.toUpperCase()}</Text>
           </TouchableOpacity>
         ))}
       </View>
       {selected === "Strength" ? <StrengthView /> : (
         <ScrollView key={selected} contentContainerStyle={{ paddingBottom: 40 }}>
-          {selected === "Week" ? <WeeklyReport /> : <NextTargets />}
+          {selected === "Week" ? <WeeklyReport /> : selected === "Lifts" ? <LiftInsights /> : <NextTargets />}
         </ScrollView>
       )}
     </View>

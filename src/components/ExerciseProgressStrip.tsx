@@ -1,12 +1,13 @@
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
-import { variation } from "../swaps";
-import { SessionExercise } from "../types";
+import { scheduledKey, variation } from "../swaps";
+import { LiftPair, SessionExercise } from "../types";
 import { colors, fonts } from "../theme";
 
 interface ExerciseProgressStripProps {
   exercises: SessionExercise[];
   targets: number[];
+  pairs?: LiftPair[];
   currentIndex: number;
   skipped: ReadonlySet<number>;
   onNavigateTo: (index: number) => void;
@@ -23,6 +24,7 @@ const shortNames: Record<string, string> = {
 export function ExerciseProgressStrip({
   exercises,
   targets,
+  pairs,
   currentIndex,
   skipped,
   onNavigateTo,
@@ -30,6 +32,8 @@ export function ExerciseProgressStrip({
   return (
     <View style={styles.container}>
       {exercises.map((ex, index) => {
+        const key = scheduledKey(ex);
+        const group = pairs?.findIndex(p => p.first === key || p.second === key) ?? -1;
         const selected = index === currentIndex;
         const passed = skipped.has(index);
         const earlier = ex.earlier?.flatMap(movement => movement.sets) ?? [];
@@ -39,7 +43,7 @@ export function ExerciseProgressStrip({
         const done = target > 0 && logged >= target;
         return (
           <TouchableOpacity
-            key={ex.key}
+            key={key}
             style={[styles.tab, selected && styles.selected]}
             disabled={selected}
             onPress={() => onNavigateTo(index)}
@@ -56,6 +60,7 @@ export function ExerciseProgressStrip({
               {(variation(ex)?.short ?? shortNames[ex.name] ?? ex.name).toUpperCase()}
             </Text>
             <Text style={[styles.count, done && styles.done, selected && styles.dark]}>
+              {group >= 0 ? `${String.fromCharCode(65 + group)} · ` : ""}
               {passed && !done ? "SKIP" : `${done ? "✓ " : ""}${logged}/${target}`}
             </Text>
             <View style={styles.segments}>

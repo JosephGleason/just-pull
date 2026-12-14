@@ -133,6 +133,14 @@ export interface WorkoutPosition {
   otherDrafts?: Record<number, SetDraft>;
 }
 
+// Pairs refer to scheduled movements. Reordering tabs or using different
+// equipment keeps the two slots connected for this session only.
+export type LiftPair = {
+  first: string; second: string; restEach: boolean;
+  // A round can start halfway through a workout, when counts differ.
+  waitingFor?: string;
+};
+
 export interface CurrentSessionData {
   started_at: string;
   day: TrainingDay;
@@ -140,6 +148,7 @@ export interface CurrentSessionData {
   cycle: number;
   exercises: SessionExercise[];
   attempts?: Record<string, number>;
+  pairs?: LiftPair[];
   warmups?: Record<string, WarmupProgress>;
   position?: WorkoutPosition;
 }
