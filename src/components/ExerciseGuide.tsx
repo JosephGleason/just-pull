@@ -4,6 +4,8 @@ import { SvgXml } from "react-native-svg";
 import { guides, guideKey, guideKeys, type GuideKey } from "../guides/catalog";
 import { guideArtwork } from "../guides/illustration";
 import { GymSheet, ui } from "./GymSheet";
+import { formVideos } from "../guides/formVideos";
+import { FormVideo } from "./FormVideo";
 import { colors, fonts } from "../theme";
 
 const Artwork = memo(function Artwork({ id }: { id: GuideKey }) {
@@ -63,6 +65,7 @@ export function GuideSheet({ id, onClose, onBack }: {
         <Text style={ui.body}><Text style={styles.accent}>Works </Text>{item.muscles}</Text>
       </View>
       <Artwork id={id} key={id} />
+      <FormVideo id={id} key={`video-${id}`} />
       <View style={styles.textGroup}>
         <Text style={styles.section}>SETUP</Text>
         <Text style={ui.body}>{item.setup}</Text>
@@ -115,11 +118,13 @@ export function GuideLibrary({ onClose }: { onClose: () => void }) {
   const parts = query.trim().toLowerCase().split(/\s+/);
   const matches = guideKeys.filter(key => {
     const item = guides[key];
-    const words = [item.name, item.equipment, item.muscles, aliases[key]].join(" ").toLowerCase();
+    const clip = formVideos[key];
+    const words = [item.name, item.equipment, item.muscles, aliases[key],
+      clip && "video youtube", clip?.variation, clip?.creator].join(" ").toLowerCase();
     return parts.every(word => words.includes(word));
   });
   return (
-    <GymSheet title="Exercise guides" label={`${guideKeys.length} lifts · available offline`} onClose={onClose} scrollPosition={scrollPosition}>
+    <GymSheet title="Exercise guides" label={`${guideKeys.length} lifts · illustrations offline`} onClose={onClose} scrollPosition={scrollPosition}>
       <TextInput style={[ui.input, styles.search]} placeholder="Lift, muscle or equipment" numberOfLines={1} value={query}
         accessibilityLabel="Search exercise guides" accessibilityHint="Search by name, muscle or equipment" autoCapitalize="none" autoCorrect={false}
         placeholderTextColor="#A9A398" returnKeyType="search" onChangeText={setQuery} />
@@ -132,11 +137,13 @@ export function GuideLibrary({ onClose }: { onClose: () => void }) {
             <Text style={styles.section}>{swap ? "ALTERNATIVES" : "YOUR PROGRAM"} · {group.length}</Text>
             {group.map(key => (
               <Pressable key={key} onPress={() => setSelected(key)} accessibilityRole="button"
-                accessibilityLabel={`Read ${guides[key].name} guide`} style={styles.row}>
+                accessibilityLabel={`Read ${guides[key].name} guide`}
+                accessibilityHint={formVideos[key] ? "Includes a YouTube form video" : undefined} style={styles.row}>
                 <View style={styles.rowText}>
                   <Text style={ui.body}>{guides[key].name}</Text>
                   <Text style={ui.detail}>{guides[key].equipment}</Text>
                 </View>
+                {formVideos[key] && <Text style={styles.hasVideo}>▶ VIDEO</Text>}
                 <Text style={styles.icon}>›</Text>
               </Pressable>
             ))}
@@ -148,6 +155,7 @@ export function GuideLibrary({ onClose }: { onClose: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  hasVideo: { color: colors.accentHot, fontFamily: fonts.monoBold, fontSize: 11 },
   search: { fontSize: 16 },
   trigger: { minHeight: 44, minWidth: 56, marginRight: 6, alignItems: "center", justifyContent: "center",
     borderWidth: 1, borderColor: colors.hairlineStrong },

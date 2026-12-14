@@ -9,6 +9,9 @@ Open Just Pull on Android build 3 while connected, leave it open for a few secon
 3. **Enter a dumbbell pair.** For a two-dumbbell replacement, enter one weight under **Per Hand**. Two 35 lb dumbbells show 35 lb each and 70 lb total. **Total** lets you enter 70 directly. Switching views converts the number once. The workout records 70 lb per rep. Single-dumbbell lifts such as goblet squats use the single weight.
 4. **Choose rest by lift.** Tap the lift on Today and then **Rest**, or tap **Rest** above the lift tabs during a workout. Choose a preset, type minutes and seconds, or select **Off**. Save to use it after your next set. **Use default** returns that movement to its compound or accessory setting. A running countdown keeps its finish time.
 5. **See a movement.** Tap **Guide** directly beside a lift on Today, during a set, in a warm-up or in the full-screen timer. You can also preview a replacement in **Swap**. Tap a drawing to enlarge it. The list in **≡ → Exercise Guides** searches by lift, equipment or muscle. Android Back returns to your results. Close returns to the previous screen.
+6. **Watch a form video.** Open **Guide** beside back squat, bench press, overhead press, barbell row or deadlift. Choose **Watch form video** for the marked moment or **Full video** for the whole lesson. In **Exercise Guides**, search for “video”, “YouTube”, the variation or the instructor. Only the matching movement gets a video. The barbell row clip shows a Pendlay row from the floor. Its drawings show a hanging start.
+
+A rest countdown keeps its original finish time while you watch. Pause YouTube before switching back. If a floating video covers the controls, drag it aside or tap the player and close it. YouTube may show an ad before the lesson.
 
 ## How your numbers stay consistent
 
@@ -22,7 +25,7 @@ Open Just Pull on Android build 3 while connected, leave it open for a few secon
 
 The 13 program movements and 26 alternatives each have two original drawings, the equipment shown, muscles used, setup, movement and one common mistake. The drawings show simplified positions. Your equipment and range of motion may differ. Ask a qualified coach for unfamiliar lifts and stop if you feel pain. See [Mayo Clinic’s lifting guidance](https://www.mayoclinic.org/healthy-lifestyle/fitness/in-depth/weight-training/art-20045842).
 
-Everything in a guide is bundled with Just Pull. Only **Exercise Reference** opens a website. Each guide links to its movement reference, including [StrengthLog](https://www.strengthlog.com/exercise-directory/), [ACE on kettlebells](https://www.acefitness.org/resources/pros/expert-articles/5269/how-to-get-started-with-kettlebells/), [Gravitus on the incline machine press](https://gravitus.com/guides/exercises/incline-machine-chest-press/) and [Verywell Fit on calf raises](https://www.verywellfit.com/how-to-do-calf-raises-4801090).
+The written steps and drawings work offline. The optional video and **Exercise Reference** links open outside Just Pull. The video links include the YouTube video ID and, for the shortcut, the selected time. They leave out the playlist and workout details. Each guide links to its movement reference, including [StrengthLog](https://www.strengthlog.com/exercise-directory/), [ACE on kettlebells](https://www.acefitness.org/resources/pros/expert-articles/5269/how-to-get-started-with-kettlebells/), [Gravitus on the incline machine press](https://gravitus.com/guides/exercises/incline-machine-chest-press/) and [Verywell Fit on calf raises](https://www.verywellfit.com/how-to-do-calf-raises-4801090).
 
 ## Android journey review
 
