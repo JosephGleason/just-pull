@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#000000" />
+    <title>Sign in · Just Pull</title>
+    <link rel="icon" href="/assets/favicon.png" />
+    <link rel="preload" href="/assets/fonts/Anton_400Regular.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="/assets/fonts/SpaceGrotesk_400Regular.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="stylesheet" href="/assets/connect.css" />
+    <script src="/assets/connect.js" defer></script>
+  </head>
+  <body>
+    <main class="column">
+      <header class="masthead">
+        <p class="display">JUST PULL<span class="dot">.</span></p>
+        <p class="label">Connect</p>
+      </header>
+      <hr class="rule-strong" />
+
+      <!-- Sign in: shown first, because nothing about the request can be read without it. -->
+      <section class="view" id="view-signin">
+        <form id="signin-form" novalidate>
+          <div class="intro">
+            <h1 class="title" tabindex="-1">Sign in</h1>
+            <p class="lede">An app is asking to use your Just Pull data. Sign in to see which one.</p>
+          </div>
+          <div class="field">
+            <label class="label" for="email">Email</label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              inputmode="email"
+              autocomplete="username"
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
+              placeholder="email@address.com"
+              aria-describedby="signin-problem"
+              required
+            />
+          </div>
+          <div class="field">
+            <label class="label" for="password">Password</label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              aria-describedby="signin-problem"
+              required
+            />
+          </div>
+          <p class="problem" id="signin-problem" role="alert" hidden></p>
+          <noscript>
+            <p class="problem">This page needs JavaScript to sign you in. Turn it on, then reload.</p>
+          </noscript>
+          <div class="spacer"></div>
+          <div class="actions">
+            <button class="cta" type="submit" id="signin-submit">Sign in</button>
+            <p class="footnote">No account yet? Create one in the Just Pull app.</p>
+          </div>
+        </form>
+      </section>
+
+      <!-- The decision. -->
+      <section class="view" id="view-consent" hidden>
+        <div class="intro">
+          <h1 class="title" tabindex="-1">Allow <span id="consent-client">this app</span>?</h1>
+          <p class="lede">
+            It will be able to read and change your Just Pull data: workouts, weights, body log, nutrition and
+            settings.
+          </p>
+        </div>
+        <dl class="facts">
+          <div>
+            <dt class="label">Sends you back to</dt>
+            <dd class="host" id="consent-host"></dd>
+          </div>
+          <div>
+            <dt class="label">Signed in as</dt>
+            <dd class="with-control">
+              <span id="consent-email"></span>
+              <button class="link" type="button" id="switch-account">Switch account</button>
+            </dd>
+          </div>
+        </dl>
+        <p class="caution">Allow only if you started connecting Just Pull yourself, a moment ago.</p>
+        <p class="problem" id="consent-problem" role="alert" hidden></p>
+        <div class="spacer"></div>
+        <div class="actions">
+          <button class="cta" type="button" id="approve">Allow access</button>
+          <button class="quiet" type="button" id="deny">Don't allow</button>
+        </div>
+      </section>
+
+      <!-- On the way back to the app that asked. -->
+      <section class="view" id="view-leaving" hidden>
+        <div class="intro">
+          <h1 class="title" id="leaving-title" tabindex="-1">Access allowed</h1>
+          <p class="lede">Sending you back to <span class="host" id="leaving-host"></span>.</p>
+          <p class="lede muted">You can close this page once the app has opened.</p>
+        </div>
+        <div class="spacer"></div>
+        <div class="actions">
+          <a class="cta" id="leaving-link" href="/">Return to the app</a>
+        </div>
+      </section>
+
+      <!-- The link is missing, used, or too old. -->
+      <section class="view" id="view-invalid" hidden>
+        <div class="intro">
+          <h1 class="title" tabindex="-1">Request expired</h1>
+          <p class="lede">This approval link no longer works. Each one can be used once and stops working after a short while.</p>
+          <p class="lede">Go back to the app you were connecting and start again.</p>
+        </div>
+      </section>
+
+      <!-- The request wants to send the lifter somewhere this page will not go. -->
+      <section class="view" id="view-blocked" hidden>
+        <div class="intro">
+          <h1 class="title" tabindex="-1">Request blocked</h1>
+          <p class="lede">
+            This request would send you to an address Just Pull does not accept, so it was stopped. Nothing was
+            shared.
+          </p>
+          <p class="lede">If you were connecting an app you trust, start again from that app.</p>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,4 @@
+node_modules/
+.vercel/
+# Built from server/mcp.ts and src/connector by `npm run build`.
+web/api/

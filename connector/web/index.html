@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#000000" />
+    <title>Connect an assistant · Just Pull</title>
+    <link rel="icon" href="/assets/favicon.png" />
+    <link rel="preload" href="/assets/fonts/Anton_400Regular.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="/assets/fonts/SpaceGrotesk_400Regular.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="stylesheet" href="/assets/connect.css" />
+    <script src="/assets/home.js" defer></script>
+  </head>
+  <body>
+    <main class="column">
+      <header class="masthead">
+        <p class="display">JUST PULL<span class="dot">.</span></p>
+        <p class="label">Connect</p>
+      </header>
+      <hr class="rule-strong" />
+
+      <!-- Arrived with nothing to approve: say how a connection starts. -->
+      <section class="view" id="view-home">
+        <div class="intro">
+          <h1 class="title" tabindex="-1">Connect an assistant</h1>
+          <p class="lede">
+            Let an assistant such as Claude read your training and update your numbers. You start from the
+            assistant, and it brings you back here to approve.
+          </p>
+        </div>
+        <div class="address">
+          <p class="label" id="address-label">Connector address</p>
+          <code id="address" aria-labelledby="address-label">https://just-pull-connect.vercel.app/mcp</code>
+        </div>
+        <button class="quiet" type="button" id="copy" hidden>Copy address</button>
+        <hr class="rule" />
+        <div class="intro">
+          <ol class="steps">
+            <li>In Claude, open Connectors and choose Add custom connector.</li>
+            <li>Paste the address above.</li>
+            <li>Sign in with your Just Pull email and password, then allow access.</li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- Arrived from the confirmation email Just Pull sends to new accounts. -->
+      <section class="view" id="view-confirmed" hidden>
+        <div class="intro">
+          <h1 class="title" tabindex="-1">Email confirmed</h1>
+          <p class="lede">Your account is ready. Open the Just Pull app and sign in.</p>
+        </div>
+      </section>
+
+      <section class="view" id="view-stale" hidden>
+        <div class="intro">
+          <h1 class="title" tabindex="-1">Link expired</h1>
+          <p class="lede">That email link no longer works. Open the Just Pull app and sign in, or sign up again to get a new one.</p>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

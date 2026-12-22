@@ -1,0 +1,468 @@
+/* FORGE on the web: the same tokens as src/theme.ts and the same slabs as
+   app/auth.tsx, so approving a connection feels like the app's sign-in. */
+
+@font-face {
+  font-family: "Anton";
+  src: url("/assets/fonts/Anton_400Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("/assets/fonts/SpaceGrotesk_400Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("/assets/fonts/SpaceGrotesk_600SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/assets/fonts/JetBrainsMono_400Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  --bg: #000000;
+  --surface: #0a0a0a;
+  --surface-elevated: #131313;
+  --hairline: #232323;
+  --hairline-strong: #353535;
+  --accent: #ff4d14;
+  --accent-hot: #ff6d3d;
+  --accent-dim: #d83a07;
+  --red: #ff3b3b;
+  --text: #f2f0eb;
+  /* The app's tertiary gray is too faint for small web text, so labels,
+     hints and placeholders all use the secondary gray (5.7:1 on black). */
+  --text-secondary: #8a857a;
+
+  --display: "Anton", "Impact", "Haettenschweiler", sans-serif;
+  --body: "Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --gutter: 16px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--bg);
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--body);
+  font-size: 1rem;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* One phone-width slab. On a wide screen it keeps its edges. */
+.column {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 440px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+/* On a wide screen the slab keeps a phone's proportions instead of
+   stretching its action to the bottom of a tall window. */
+@media (min-width: 480px) {
+  .column {
+    min-height: min(100dvh, 680px);
+    border: 1px solid var(--hairline);
+    border-top: 0;
+  }
+}
+
+.label {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+/* Masthead: the wordmark and what this page is for, on one baseline. */
+.masthead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px var(--gutter) 12px;
+}
+.masthead .display {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 3.5rem;
+  line-height: 3.75rem;
+  white-space: nowrap;
+  color: var(--text);
+}
+@media (max-width: 339px) {
+  .masthead .display {
+    font-size: 2.75rem;
+    line-height: 3rem;
+  }
+}
+.dot {
+  color: var(--accent);
+}
+
+.rule-strong,
+.rule {
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--hairline-strong);
+}
+.rule {
+  background: var(--hairline);
+}
+
+/* Each state fills the rest of the slab, with its action at the bottom. */
+.view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  animation: settle 180ms var(--ease-out);
+}
+.view form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.title:focus {
+  outline: none;
+}
+@keyframes settle {
+  from {
+    opacity: 0.4;
+  }
+}
+
+.intro {
+  padding: 20px var(--gutter) 16px;
+}
+.title {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 2.375rem;
+  line-height: 2.875rem;
+  text-transform: uppercase;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.lede {
+  max-width: 34ch;
+  margin: 8px 0 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--text);
+  text-wrap: pretty;
+}
+.lede + .lede {
+  margin-top: 12px;
+}
+.muted {
+  color: var(--text-secondary);
+}
+
+/* Input slabs */
+.field {
+  padding: 16px var(--gutter);
+}
+.field label {
+  display: block;
+  margin-bottom: 8px;
+}
+.field input {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 0;
+  border: 0;
+  border-bottom: 1px solid var(--hairline-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--body);
+  font-size: 1.125rem;
+  line-height: 1.5;
+  appearance: none;
+}
+.field input::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+.field input:hover {
+  border-bottom-color: var(--text-secondary);
+}
+.field input:focus-visible {
+  outline: none;
+  border-bottom: 2px solid var(--accent);
+  padding-bottom: 5px;
+}
+.field input[aria-invalid="true"] {
+  border-bottom-color: var(--red);
+}
+.field input:disabled {
+  color: var(--text-secondary);
+}
+/* Keep a password manager's fill on the black slab. */
+.field input:-webkit-autofill {
+  -webkit-text-fill-color: var(--text);
+  box-shadow: 0 0 0 100px var(--bg) inset;
+  caret-color: var(--text);
+}
+
+.problem {
+  margin: 0;
+  padding: 4px var(--gutter) 0;
+  color: var(--red);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+/* What the request covers: one hairline row per fact. */
+.facts {
+  margin: 4px 0 0;
+  border-top: 1px solid var(--hairline);
+}
+.facts > div {
+  padding: 14px var(--gutter);
+  border-bottom: 1px solid var(--hairline);
+}
+.facts dt {
+  margin-bottom: 4px;
+}
+.facts dd {
+  margin: 0;
+  font-size: 1.0625rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.facts dd.host {
+  font-family: var(--mono);
+  font-size: 1rem;
+}
+
+.caution {
+  max-width: 36ch;
+  margin: 0;
+  padding: 16px var(--gutter) 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  text-wrap: pretty;
+}
+
+.facts .with-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+
+.spacer {
+  flex: 1;
+  min-height: 20px;
+}
+
+/* Actions stay in reach: they sit at the bottom of the slab and hold there
+   when a short phone has to scroll the text above them. */
+.actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg);
+}
+.footnote {
+  margin: 0;
+  padding: 14px var(--gutter) 16px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--text-secondary);
+}
+
+/* CTA slab */
+.cta {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 66px;
+  padding: 18px var(--gutter);
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: var(--accent);
+  color: #ffffff;
+  font-family: var(--display);
+  font-size: 1.625rem;
+  line-height: 1.15;
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-decoration: none;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+.cta:hover {
+  background: var(--accent-hot);
+}
+.cta:active {
+  background: var(--accent-dim);
+}
+.cta:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -6px;
+}
+.cta[aria-disabled="true"] {
+  background: var(--accent-dim);
+  cursor: progress;
+}
+/* A request in flight: a bar runs along the slab's top edge. */
+.cta[aria-disabled="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: #ffffff;
+  transform-origin: left;
+  animation: run 1100ms var(--ease-out) infinite;
+}
+@keyframes run {
+  from {
+    transform: translateX(-100%) scaleX(0.4);
+  }
+  to {
+    transform: translateX(100%) scaleX(0.4);
+  }
+}
+
+.quiet {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  padding: 16px var(--gutter);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  letter-spacing: 0.14em;
+  text-align: center;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+.quiet:hover {
+  background: var(--surface-elevated);
+}
+.quiet:active {
+  background: var(--hairline);
+}
+.quiet:focus-visible,
+.link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+.quiet:disabled,
+.quiet[aria-disabled="true"] {
+  color: var(--text-secondary);
+  cursor: progress;
+}
+.link:disabled {
+  color: var(--text-secondary);
+  cursor: progress;
+}
+
+.link {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-hot);
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.link:hover {
+  color: var(--text);
+}
+
+/* The connector address, sized to be read and copied. */
+.address {
+  margin: 4px 0 0;
+  border-top: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+}
+.address .label {
+  padding: 14px var(--gutter) 4px;
+}
+.address code {
+  display: block;
+  padding: 0 var(--gutter) 14px;
+  font-family: var(--mono);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.steps {
+  max-width: 34ch;
+  margin: 12px 0 0;
+  padding: 0 0 0 1.25em;
+  line-height: 1.5;
+}
+.steps li + li {
+  margin-top: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view,
+  .cta[aria-disabled="true"]::before {
+    animation: none;
+  }
+  .cta,
+  .quiet {
+    transition: none;
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "just-pull-connector",
+  "private": true,
+  "type": "module",
+  "description": "The Just Pull connector for Claude: an MCP server plus the page where a lifter approves access.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "tsc --noEmit -p .",
+    "deploy": "node build.mjs && cd web && npx vercel@69.7.0 deploy --prod --yes"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.6.0",
+    "@supabase/middleware": "1.0.0",
+    "@supabase/server": "1.10.0",
+    "@supabase/supabase-js": "2.105.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}
