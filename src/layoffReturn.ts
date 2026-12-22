@@ -6,8 +6,10 @@ import { MS_PER_DAY, toDate } from "./utils/date";
 // "Do every 6th cycle with 2 fewer sets") — that lives in getSetsForWeek and is
 // the ONLY thing allowed to change set counts.
 //
-// This module reduces *working weight* only (sets untouched) when a lifter
-// returns after time off, then ramps the weight back to 100% over a few weeks.
+// This module reduces *working weight* when a lifter returns after time off,
+// then ramps the weight back to 100% over a few weeks. It never changes the
+// program's set counts or is_deload. The first session back also restarts
+// the cycle at week 1, the program's own lowest-volume week (`restart`).
 // It is derived purely from workout history — no persisted flag — so it
 // self-activates on a >=21-day gap and self-clears once the ramp completes.
 //
@@ -21,6 +23,10 @@ import { MS_PER_DAY, toDate } from "./utils/date";
 //   • 6 wks+ off: "treat as a beginner"; ~15–25% strength lost by 8 wks →
 //     start 60%, ramp 60→73→87→100 over 4 wks.
 //     (Lyle McDonald: 50–60% for 1+ month layoff; Stronger by Science)
+//   • Week-1 restart: come back with fewer sets and less load, then add sets
+//     before intensity. The spreadsheet has no rule for a break.
+//     (Stronger by Science, "Practical Strategies for Returning to Training
+//      After a Break": strongerbyscience.com/strategies-returning-to-training)
 
 export type LayoffSeverity = "none" | "moderate" | "extended";
 
@@ -43,6 +49,11 @@ export interface LayoffReturnState {
   weeksIn: number;
   /** Multiply the target working weight by this (1 = no reduction). */
   factor: number;
+  /**
+   * True until the first session back is saved. That session begins the
+   * cycle's set build-up again at week 1 (see returnCycle).
+   */
+  restart: boolean;
 }
 
 const INACTIVE: LayoffReturnState = {
@@ -50,14 +61,15 @@ const INACTIVE: LayoffReturnState = {
   severity: "none",
   weeksIn: 0,
   factor: 1,
+  restart: false,
 };
 
-function build(severity: LayoffSeverity, weeksIn: number): LayoffReturnState {
+function build(severity: LayoffSeverity, weeksIn: number, restart = false): LayoffReturnState {
   if (severity === "none") return INACTIVE;
   const ramp = RAMPS[severity];
   // weeksIn at/after the final (100%) rung → fully ramped back; mode clears.
   if (weeksIn >= ramp.length - 1) return INACTIVE;
-  return { active: true, severity, weeksIn, factor: ramp[weeksIn] };
+  return { active: true, severity, weeksIn, factor: ramp[weeksIn], restart };
 }
 
 /**
@@ -79,7 +91,7 @@ export function computeLayoffReturn(
 
   // Still away — reduction applies to the upcoming first session back (week 0).
   if (daysSinceLast >= 21) {
-    return build(layoffSeverityForDays(daysSinceLast), 0);
+    return build(layoffSeverityForDays(daysSinceLast), 0, true);
   }
 
   // Resumed recently — find the most recent >=21-day gap; the session right
@@ -94,8 +106,20 @@ export function computeLayoffReturn(
   return INACTIVE;
 }
 
-/** Round a layoff-reduced weight to a barbell-friendly 2.5 increment. */
-export function applyLayoffFactor(weight: number, factor: number): number {
+/**
+ * Turns a reduced weight into one the lifter's bar and plates can make.
+ * Null when their plates cannot get near it.
+ */
+export type LoadFit = (weight: number) => number | null;
+
+/**
+ * Reduce a weight for the return ramp. A barbell lift passes `fit` so the
+ * result is loadable: plates go on in pairs, so a 2.5 grid needs 1.25 plates.
+ * Other equipment keeps the 2.5 grid. Easing never raises a weight.
+ */
+export function applyLayoffFactor(weight: number, factor: number, fit?: LoadFit): number {
   if (factor >= 1) return weight;
-  return Math.round((weight * factor) / 2.5) * 2.5;
+  const eased = weight * factor;
+  const fitted = fit?.(eased);
+  return fitted == null ? Math.round(eased / 2.5) * 2.5 : Math.min(weight, fitted);
 }

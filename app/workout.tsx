@@ -52,7 +52,7 @@ import {
   ProfileRow,
 } from "../src/types";
 import { volume } from "../src/measures";
-import { useMeasures } from "../src/hooks/useMeasures";
+import { useLoadFit, useMeasures } from "../src/hooks/useMeasures";
 import { countWarmups, planWarmups } from "../src/warmups";
 import { colors, typography, spacing, fonts } from "../src/theme";
 
@@ -72,6 +72,7 @@ export default function WorkoutScreen() {
   );
   const isLoading = !profile?.units;
   const format = useMeasures();
+  const fit = useLoadFit();
   const { base, units, display, store } = format;
   const preparation = usePreparation(cycleState, base, !!currentSession);
   const [pairingOpen, setPairingOpen] = useState(false);
@@ -143,7 +144,7 @@ export default function WorkoutScreen() {
   const target =
     currentExercise && cycleState
       ? (currentExercise.replaces ? currentExercise.startingWeight : undefined)
-        ?? getTargetWeight(currentExercise.key, weights, cycleState, layoff.factor)
+        ?? getTargetWeight(currentExercise.key, weights, cycleState, layoff.factor, fit)
       : 0;
 
   const targetWeight = display(target);
@@ -281,7 +282,7 @@ export default function WorkoutScreen() {
   );
 
   const handleFinish = () => {
-    celebrateSave(finishWorkout());
+    celebrateSave(finishWorkout(fit));
     router.replace("/(tabs)");
   };
 

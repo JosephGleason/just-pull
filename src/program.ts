@@ -85,6 +85,11 @@ export const COMPOUND_KEYS = ALL_EXERCISE_KEYS.filter(
   (k) => !k.endsWith("_12")
 );
 
+// Loaded with plates on a bar. Weighted chin-ups hang plates from a belt.
+export function barbellKey(key: string): boolean {
+  return (COMPOUND_KEYS as readonly string[]).includes(key) && !key.startsWith("chinups");
+}
+
 export function getProgramDay(day: TrainingDay): ProgramDay {
   const found = PROGRAM.find((d) => d.day === day);
   if (!found) {

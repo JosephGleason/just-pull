@@ -1,5 +1,18 @@
 import { CycleStateInput, TrainingDay, WeekNumber, ExerciseWeightInput } from "../types";
-import { DAY_SEQUENCE, COMPOUND_KEYS } from "../program";
+import { DAY_SEQUENCE, COMPOUND_KEYS, barbellKey } from "../program";
+import { computeLayoffReturn, type LoadFit } from "../layoffReturn";
+
+// The first session back after 3+ weeks off begins the cycle's set build-up
+// again: week 1, day 1 of the same cycle. Targets and the deload flag stay.
+// Like the weight easing, it comes from workout dates alone, so it ends by
+// itself once that session is saved.
+export function restartCycle(saved: CycleStateInput): CycleStateInput {
+  return { ...saved, week_number: 1, next_day: DAY_SEQUENCE[0] };
+}
+
+export function returnCycle(saved: CycleStateInput, workoutDates: string[], today: Date): CycleStateInput {
+  return computeLayoffReturn(workoutDates, today).restart ? restartCycle(saved) : saved;
+}
 
 export function advanceCycleState(current: CycleStateInput): CycleStateInput {
   const dayIndex = DAY_SEQUENCE.indexOf(current.next_day);
@@ -30,7 +43,9 @@ export function advanceCycleState(current: CycleStateInput): CycleStateInput {
 export function resetPrsForNewCycle(
   weights: Record<string, ExerciseWeightInput>,
   increments: Record<string, { increment: number }>,
-  cycle_number: number
+  cycle_number: number,
+  // Makes the 10% drop a load the lifter's bar and plates can make.
+  fit?: LoadFit
 ): Record<string, ExerciseWeightInput> {
   const updated = { ...weights };
   for (const key of COMPOUND_KEYS) {
@@ -50,7 +65,9 @@ export function resetPrsForNewCycle(
     } else if (w.pr_status === "failed") {
       const newFailCount = (w.fail_count ?? 0) + 1;
       if (newFailCount >= 2) {
-        const reduced = Math.round(w.working * 0.9 / 2.5) * 2.5;
+        const lower = w.working * 0.9;
+        const fitted = barbellKey(key) ? fit?.(lower) : null;
+        const reduced = fitted == null ? Math.round(lower / 2.5) * 2.5 : Math.min(w.working, fitted);
         updated[key] = {
           exercise_key: key,
           working: reduced,

@@ -67,7 +67,8 @@ Supabase Auth with email/password (`src/lib/auth.ts`). An `auth$` observable hol
 ### Key Hooks
 
 - `useWorkout` — workout lifecycle (start, log sets, PR tracking, finish/discard). `finishWorkout` is the **commit point**: it persists PR pass/fail, advances the cycle, and (on a cycle boundary) resets PRs. A finish with zero logged sets is a no-op discard (doesn't consume the day). `failPr` mutates `weights$` mid-session for the live working-weight backoff; `undoLastSet`/`discardWorkout` snapshot and restore `weights$` so that mutation rolls back.
-- `useCycleState` — advances day/week/cycle state, triggers deloads. `resetPrsForNewCycle` only penalizes `pr_status === "failed"`; a `pending` lift (skipped / never attempted) carries forward unchanged — it must **not** be treated as a failed PR.
+- `useCycleState` — advances day/week/cycle state, triggers deloads. `resetPrsForNewCycle` only penalizes `pr_status === "failed"`; a `pending` lift (skipped / never attempted) carries forward unchanged — it must **not** be treated as a failed PR. `returnCycle` restarts the cycle at week 1, day 1 for the first workout back after 21+ days off (same threshold as the weight easing in `src/layoffReturn.ts`): `useTrainingCycle` shows it, and `startWorkout` saves it.
+- `useLoadFit` (`useMeasures.ts`) — snaps a weight the app reduces (layoff easing, the 10% drop after two failed cycles) to the nearest load the lifter's bar and plates can make. Plates go on in pairs, so a fixed 2.5 grid produces unloadable targets such as 97.5 lb. Pass it as `fit` wherever `getTargetWeight` or `resetPrsForNewCycle` is called.
 - `useOneRepMax` — Epley formula 1RM estimation from AMRAP sets
 - `useBodyModel` — maps workout history to per-muscle fatigue scores for the body visualization
 - `useWarmup` — generates warmup set progressions for compounds

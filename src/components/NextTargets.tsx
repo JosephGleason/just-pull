@@ -4,7 +4,7 @@ import { useTrainingCycle, useExerciseWeights } from "../hooks/useTrainingPlan";
 import { useSelector } from "@legendapp/state/react";
 import { useToday, useWorkoutHistory } from "../hooks/useWorkoutHistory";
 import { computeLayoffReturn } from "../layoffReturn";
-import { useMeasures } from "../hooks/useMeasures";
+import { useLoadFit, useMeasures } from "../hooks/useMeasures";
 import { increments$ } from "../lib/store";
 import { upcomingTargets } from "../targets";
 import { colors, fonts, forgeStyles } from "../theme";
@@ -14,13 +14,14 @@ import { toDate } from "../utils/date";
 export function NextTargets() {
   const cycle = useTrainingCycle();
   const { base, units } = useMeasures();
+  const fit = useLoadFit();
   const weights = useExerciseWeights();
   const increments = useSelector(() => ({ ...increments$.get() })) as Record<string, IncrementInput>;
   const history = useWorkoutHistory();
   const today = useToday();
   const { factor } = computeLayoffReturn(history.map(w => w.date), toDate(today));
   if (!cycle) return <Text style={styles.intro}>Set up your program to see targets.</Text>;
-  const days = upcomingTargets({ cycle, base, units, weights, history, factor }, increments);
+  const days = upcomingTargets({ cycle, base, units, weights, history, factor, fit }, increments);
   return (
     <View>
       <View style={forgeStyles.headerSlab}>

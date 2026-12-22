@@ -1,5 +1,5 @@
 import { ALL_EXERCISE_KEYS, getProgramDay } from "../program";
-import { liftTarget, upcomingTargets } from "../targets";
+import { getTargetWeight, liftTarget, upcomingTargets } from "../targets";
 import type { CycleStateInput, ExerciseWeightInput, WorkoutLogInput } from "../types";
 
 const cycle: CycleStateInput = { cycle_number: 2, week_number: 2, next_day: 2, is_deload: false };
@@ -78,5 +78,32 @@ describe("next appearance of a lift", () => {
   it("shows a real zero on chinups, and avoids inventing a weight for an unset lift", () => {
     expect(liftTarget(getProgramDay(1).exercises[1], plan).weight).toBe(0);
     expect(liftTarget(getProgramDay(1).exercises[0], plan).weight).toBeNull();
+  });
+});
+
+describe("easing back with real plates", () => {
+  const fives = (raw: number) => Math.round(raw / 5) * 5;
+  const first: CycleStateInput = { cycle_number: 1, week_number: 1, next_day: 3, is_deload: false };
+  const row = (key: string, working: number): ExerciseWeightInput =>
+    ({ exercise_key: key, working, pr: null, pr_status: null, fail_count: 0 });
+  const eased = {
+    squat_4: row("squat_4", 135), curls_12: row("curls_12", 25), chinups_4: row("chinups_4", 25),
+  };
+
+  it("gives a barbell lift a weight the lifter can load", () => {
+    expect(getTargetWeight("squat_4", eased, first, 0.73)).toBe(97.5);
+    expect(getTargetWeight("squat_4", eased, first, 0.73, fives)).toBe(100);
+  });
+
+  it("leaves dumbbell work and weighted chin-ups off the bar's plates", () => {
+    expect(getTargetWeight("curls_12", eased, first, 0.73, fives)).toBe(17.5);
+    expect(getTargetWeight("chinups_4", eased, first, 0.73, fives)).toBe(17.5);
+  });
+
+  it("shows the loadable weight on the plan and in the look-ahead", () => {
+    const squat = getProgramDay(3).exercises[0];
+    const returning = { cycle: first, weights: eased, units: "lb" as const, history: [], factor: 0.73, fit: fives };
+    expect(liftTarget(squat, returning)).toMatchObject({ weight: 100, cue: "Easing back" });
+    expect(upcomingTargets(returning, {})[0].lifts[0]).toMatchObject({ weight: 100 });
   });
 });

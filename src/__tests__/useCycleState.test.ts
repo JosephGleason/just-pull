@@ -1,4 +1,4 @@
-import { advanceCycleState, resetPrsForNewCycle, createInitialCycleState } from "../hooks/useCycleState";
+import { advanceCycleState, resetPrsForNewCycle, createInitialCycleState, returnCycle } from "../hooks/useCycleState";
 import { CycleStateInput, ExerciseWeightInput } from "../types";
 
 describe("advanceCycleState", () => {
@@ -145,5 +145,47 @@ describe("resetPrsForNewCycle", () => {
     };
     const result = resetPrsForNewCycle(weights, {}, 2);
     expect(result.bench_4.pr).toBe(140);
+  });
+});
+
+describe("returning from a break", () => {
+  const TODAY = new Date("2026-12-13T12:00:00Z");
+  const saved: CycleStateInput = { cycle_number: 4, week_number: 2, next_day: 3, is_deload: false };
+
+  test("3+ weeks away restarts the cycle at week 1, day 1", () => {
+    expect(returnCycle(saved, ["2026-07-02", "2026-08-28"], TODAY))
+      .toEqual({ cycle_number: 4, week_number: 1, next_day: 1, is_deload: false });
+  });
+
+  test("a deload cycle stays a deload cycle", () => {
+    const deload = { ...saved, cycle_number: 6, is_deload: true };
+    expect(returnCycle(deload, ["2026-08-28"], TODAY)).toMatchObject({ cycle_number: 6, is_deload: true, week_number: 1 });
+  });
+
+  test("a shorter gap, or no history, keeps the saved place", () => {
+    expect(returnCycle(saved, ["2026-11-30"], TODAY)).toBe(saved);
+    expect(returnCycle(saved, [], TODAY)).toBe(saved);
+  });
+
+  test("once the first session back is saved, the plan moves on normally", () => {
+    expect(returnCycle(saved, ["2026-08-28", "2026-12-13"], TODAY)).toBe(saved);
+  });
+});
+
+describe("dropping 10% after two missed cycles", () => {
+  const fives = (raw: number) => Math.round(raw / 5) * 5;
+  const failed = (key: string, working: number): Record<string, ExerciseWeightInput> => ({
+    [key]: { exercise_key: key, working, pr: working + 5, pr_status: "failed", fail_count: 1 },
+  });
+
+  test("a barbell lift drops to a load the lifter can put on the bar", () => {
+    // 135 less 10% is 121.5. The 2.5 grid gave 122.5, which needs 1.25 lb plates.
+    const result = resetPrsForNewCycle(failed("bench_4", 135), { bench_4: { increment: 5 } }, 3, fives);
+    expect(result.bench_4).toMatchObject({ working: 120, pr: 125, pr_status: "pending", fail_count: 0 });
+  });
+
+  test("weighted chin-ups do not use bar plates", () => {
+    const result = resetPrsForNewCycle(failed("chinups_4", 25), {}, 3, () => 45);
+    expect(result.chinups_4.working).toBe(22.5);
   });
 });

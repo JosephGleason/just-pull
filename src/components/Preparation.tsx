@@ -2,7 +2,7 @@ import React, { useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { moveSlot, pairing, plannedSession, usesBarbell, type DayPlan, type PlanSlot } from "../dayPlan";
 import { usePlates } from "../hooks/useGym";
-import { useMeasures } from "../hooks/useMeasures";
+import { useLoadFit, useMeasures } from "../hooks/useMeasures";
 import { setLabel } from "../setEntry";
 import { scheduledName } from "../swaps";
 import { getTargetWeight } from "../targets";
@@ -35,6 +35,7 @@ export function Preparation({ initial, standard, cycle, weights, factor, onSave,
   const scrollPosition = useRef(0);
   const { base, units, display, store, slot } = useMeasures();
   const { rack, calculate } = usePlates(units);
+  const fit = useLoadFit();
   const session = plannedSession(cycle, base, plan)!;
   const targets = getSetTargets(session, cycle.is_deload);
 
@@ -84,7 +85,7 @@ export function Preparation({ initial, standard, cycle, weights, factor, onSave,
         {plan.slots.map(({ key, load, swap }, index) => {
           const lift = session.exercises[index];
           const name = lift.name;
-          const target = getTargetWeight(key, weights, cycle, factor);
+          const target = getTargetWeight(key, weights, cycle, factor, fit);
           const weight = display(load ?? target);
           const plates = usesBarbell(lift) && weight ? calculate(weight) : null;
           const pair = pairing(plan.pairs, key);

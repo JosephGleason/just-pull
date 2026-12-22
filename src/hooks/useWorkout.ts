@@ -8,12 +8,13 @@ import { pairsAfterSet, plannedSession, validPairs, type DayPlan } from "../dayP
 import type { LiftPair, Units } from "../types";
 import { changeMovement, earlierCount, scheduledKey, type SwapChoice } from "../swaps";
 import { reviewExercises, getSetTargets } from "../workoutProgress";
-import { advanceCycleState, resetPrsForNewCycle } from "./useCycleState";
+import { advanceCycleState, resetPrsForNewCycle, returnCycle } from "./useCycleState";
 import { weights$, cycle_state$, current_session$, increments$, workouts$ } from "../lib/store";
 import { correctLiveSet, correctSavedSet, type SetChange } from "../setCorrections";
 import { workoutRecords } from "../records";
 import { countWarmups, type WarmupPlan } from "../warmups";
-import { localDay } from "../utils/date";
+import { localDay, toDate, workoutDay } from "../utils/date";
+import type { LoadFit } from "../layoffReturn";
 import { auth$ } from "../lib/auth";
 
 export { getTargetWeight } from "../targets";
@@ -62,6 +63,13 @@ function ownSession(startedAt?: string) {
   return row;
 }
 
+type SavedWorkout = WorkoutLogInput & { user_id: string; deleted?: boolean };
+
+function savedWorkouts(uid: string | null | undefined) {
+  return (Object.values(workouts$.get() ?? {}) as SavedWorkout[])
+    .filter(w => w && w.user_id === uid && !w.deleted);
+}
+
 export function useWorkout() {
   const lastSessionSnapshotRef = useRef<CurrentSessionData | null>(null);
   // weights$ snapshots so a mid-session failPr write can be rolled back:
@@ -71,9 +79,12 @@ export function useWorkout() {
   const sessionStartWeightsRef = useRef<Record<string, ExerciseWeightInput> | null>(null);
 
   const startWorkout = (plan?: DayPlan, base: Units = "lb") => {
-    const cycleState = cycle_state$.get();
-    if (!cycleState || cycleState.id !== auth$.uid.get() || current_session$.get()?.data) return;
+    const saved = cycle_state$.get();
+    if (!saved || saved.id !== auth$.uid.get() || current_session$.get()?.data) return;
 
+    // Today shows week 1 after a long break (useTrainingCycle). Beginning
+    // that workout is what moves the saved plan there.
+    const cycleState = returnCycle(saved, savedWorkouts(saved.id).map(workoutDay), toDate(localDay(new Date())));
     const currentWeights = weights$.get() ?? {};
     const prepared = plan && plannedSession(cycleState, base, plan);
     if (plan && !prepared) return;
@@ -85,7 +96,10 @@ export function useWorkout() {
       }),
       started_at: new Date().toISOString(),
     };
-    current_session$.set({ id: cycleState.id, data: sessionData } as any);
+    batch(() => {
+      if (cycleState !== saved) cycle_state$.set(cycleState as any);
+      current_session$.set({ id: saved.id, data: sessionData } as any);
+    });
   };
 
   function changePairs(startedAt: string, pairs: LiftPair[]) {
@@ -250,7 +264,8 @@ export function useWorkout() {
     weights$[exerciseKey].set({ ...w, pr_status: "failed" as const, user_id: auth$.uid.get() } as any);
   };
 
-  const finishWorkout = () => {
+  // `fit` keeps an end-of-cycle weight drop on a load the lifter can make.
+  const finishWorkout = (fit?: LoadFit) => {
     const sessionRow = ownSession();
     const cycleState = cycle_state$.get();
     if (!sessionRow?.data || !cycleState) return;
@@ -270,9 +285,7 @@ export function useWorkout() {
 
     const targets = getSetTargets(currentData, cycleState.is_deload);
     const { completed, recordTargets } = reviewExercises(currentData.exercises, targets, currentWeights);
-    const previous = (Object.values(workouts$.get() ?? {}) as (WorkoutLogInput & {
-      user_id: string; deleted?: boolean;
-    })[]).filter(w => w && w.user_id === uid && !w.deleted);
+    const previous = savedWorkouts(uid);
     const records = workoutRecords(completed, recordTargets, previous);
     const id = Crypto.randomUUID();
 
@@ -319,7 +332,8 @@ export function useWorkout() {
         const resetWeights = resetPrsForNewCycle(
           weights$.get() ?? {},
           currentIncrements,
-          newCycleState.cycle_number
+          newCycleState.cycle_number,
+          fit
         );
         for (const [key, newWeight] of Object.entries(resetWeights)) {
           weights$[key].set({ ...newWeight, user_id: uid } as any);

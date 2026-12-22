@@ -160,6 +160,18 @@ export function createPlateCalculator(rack: Rack, units: Units) {
 
 export type PlateCalculatorFn = ReturnType<typeof createPlateCalculator>;
 
+// The closest load this bar and these plates can make. A tie goes to the
+// lighter one. Plates go on in pairs, so 2.5s move the bar 5 at a time.
+// Null when the weight is past everything in the rack: a short plate list
+// should show as missing plates, never as a much lighter target.
+export function nearestLoad(calculate: PlateCalculatorFn, weight: number): number | null {
+  const { available, lower, higher } = calculate(weight);
+  if (available) return weight;
+  if (higher == null) return null;
+  if (lower == null) return higher; // Lighter than the empty bar.
+  return higher - weight < weight - lower ? higher : lower;
+}
+
 export function calculatePlates(weight: number, units: Units, rack = defaultRack(units)): PlatePlan {
   return createPlateCalculator(rack, units)(weight);
 }

@@ -1,6 +1,7 @@
 import {
   layoffSeverityForDays,
   computeLayoffReturn,
+  applyLayoffFactor,
 } from "../layoffReturn";
 import { MS_PER_DAY } from "../utils/date";
 
@@ -75,5 +76,42 @@ describe("computeLayoffReturn", () => {
   test("extended resume: 67-day gap, back 3 days ago → extended week 0 (60%)", () => {
     const r = computeLayoffReturn([daysAgo(70), daysAgo(3)], TODAY);
     expect(r).toMatchObject({ active: true, severity: "extended", weeksIn: 0, factor: 0.6 });
+  });
+});
+
+describe("easing a weight", () => {
+  // Stand-in for a bar that only moves in 5 lb steps.
+  const fives = (raw: number) => Math.round(raw / 5) * 5;
+
+  test("a barbell lift lands on a load the lifter can put on the bar", () => {
+    // 135 at 73% is 98.55. The old 2.5 grid gave an unloadable 97.5.
+    expect(applyLayoffFactor(135, 0.73, fives)).toBe(100);
+  });
+
+  test("easing never raises a weight", () => {
+    expect(applyLayoffFactor(40, 0.6, () => 45)).toBe(40);
+  });
+
+  test("plates that cannot get near the weight leave the 2.5 grid in place", () => {
+    expect(applyLayoffFactor(500, 0.73, () => null)).toBe(365);
+  });
+
+  test("other equipment keeps the 2.5 grid, and a full ramp changes nothing", () => {
+    expect(applyLayoffFactor(25, 0.73)).toBe(17.5);
+    expect(applyLayoffFactor(137, 1, fives)).toBe(137);
+  });
+});
+
+describe("restarting the cycle after a break", () => {
+  test("the first session back restarts the set build-up", () => {
+    expect(computeLayoffReturn([daysAgo(25)], TODAY).restart).toBe(true);
+    expect(computeLayoffReturn([daysAgo(200), daysAgo(107)], TODAY).restart).toBe(true);
+  });
+
+  test("a lifter who is training, or already back, keeps their place", () => {
+    expect(computeLayoffReturn([], TODAY).restart).toBe(false);
+    expect(computeLayoffReturn([daysAgo(20)], TODAY).restart).toBe(false);
+    expect(computeLayoffReturn([daysAgo(40), daysAgo(5)], TODAY).restart).toBe(false);
+    expect(computeLayoffReturn([daysAgo(40), daysAgo(16)], TODAY).restart).toBe(false);
   });
 });

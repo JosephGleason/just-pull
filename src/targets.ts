@@ -1,6 +1,6 @@
 import { measures } from "./measures";
-import { applyLayoffFactor } from "./layoffReturn";
-import { DAY_SEQUENCE, getProgramDay, getSetsForWeek } from "./program";
+import { applyLayoffFactor, type LoadFit } from "./layoffReturn";
+import { barbellKey, DAY_SEQUENCE, getProgramDay, getSetsForWeek } from "./program";
 import { advanceCycleState, resetPrsForNewCycle } from "./hooks/useCycleState";
 import type {
   CycleStateInput, ExerciseWeightInput, IncrementInput, ProgramExercise, Units, WorkoutLogInput,
@@ -12,13 +12,15 @@ export function getTargetWeight(
   cycleState: CycleStateInput,
   // Temporary multiplier from a return-from-layoff ramp (1 = no reduction).
   // Reduces the *displayed/target* load only — never mutates stored weights.
-  layoffFactor: number = 1
+  layoffFactor: number = 1,
+  // Keeps an eased barbell weight on a load the lifter's plates can make.
+  fit?: LoadFit
 ): number {
   const w = weights[exerciseKey];
   if (!w) return 0;
 
   const base = baseTargetWeight(w, cycleState);
-  return applyLayoffFactor(base, layoffFactor);
+  return applyLayoffFactor(base, layoffFactor, barbellKey(exerciseKey) ? fit : undefined);
 }
 
 function baseTargetWeight(
@@ -56,6 +58,7 @@ type Plan = {
   units: Units;
   base?: Units;
   factor: number;
+  fit?: LoadFit;
 };
 
 function lastLift(history: WorkoutLogInput[], key: string) {
@@ -74,7 +77,7 @@ export function liftTarget(exercise: ProgramExercise, plan: Plan): LiftTarget {
   const sets = getSetsForWeek(exercise, cycle.week_number, cycle.is_deload);
   const row = weights[exercise.key];
   const { display } = measures(plan.base ?? units, units);
-  const planned = getTargetWeight(exercise.key, weights, cycle, factor);
+  const planned = getTargetWeight(exercise.key, weights, cycle, factor, plan.fit);
   const weight = row ? display(planned) : null;
   const target = (cue: string, reason: string): LiftTarget => ({ exercise, sets, weight, cue, reason });
   if (weight == null) return target("Set weight", "Choose a working weight in Settings.");
@@ -139,7 +142,7 @@ export function upcomingTargets(
     days.push({ cycle, lifts });
     const next = advanceCycleState(cycle);
     if (next.cycle_number !== cycle.cycle_number) {
-      weights = resetPrsForNewCycle(weights, increments, next.cycle_number);
+      weights = resetPrsForNewCycle(weights, increments, next.cycle_number, plan.fit);
     }
     cycle = next;
   }

@@ -26,6 +26,8 @@ import { GuideLibrary } from "../../src/components/ExerciseGuide";
 import { guideKeys } from "../../src/guides/catalog";
 import { GymBackupStatus } from "../../src/components/GymBackupStatus";
 import { useMeasures } from "../../src/hooks/useMeasures";
+import { useReturning } from "../../src/hooks/useTrainingPlan";
+import { restartCycle } from "../../src/hooks/useCycleState";
 import { calculateNutrition } from "../../src/hooks/useNutrition";
 import {
   ProfileRow,
@@ -345,6 +347,7 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const profile = useSelector(profile$) as ProfileRow | undefined;
   const cycleState = (useSelector(cycle_state$) ?? null) as CycleStateInput | null;
+  const returning = useReturning();
   const weights = (useSelector(weights$) ?? {}) as Record<string, ExerciseWeightInput>;
   const nutritionRow = useSelector(nutrition$) as NutritionInput | undefined;
   const nutritionData = nutritionRow?.weight && nutritionRow?.height ? nutritionRow : null;
@@ -487,7 +490,8 @@ export default function SettingsScreen() {
 
   // After the guard, these are guaranteed non-null; capture for closure safety.
   const safeProfile: ProfileRow = profile;
-  const safeCycleState: CycleStateInput = cycleState;
+  // Matches Today: the first workout back from a long break is week 1, day 1.
+  const safeCycleState: CycleStateInput = returning ? restartCycle(cycleState) : cycleState;
 
   // -- section handlers --
 
@@ -549,6 +553,10 @@ export default function SettingsScreen() {
       week_number: "Week (1-3)",
       next_day: "Next Day (1, 2, 3, 5, or 6)",
     };
+    if (returning && field !== "cycle_number") {
+      Alert.alert("Restarting at Week 1", "After 3 or more weeks off, your next workout is Week 1, Day 1. You can change the day once that workout is saved.");
+      return;
+    }
     const current = safeCycleState[field];
     openEdit(labels[field], String(current), (val) => {
       const num = parseInt(val, 10);

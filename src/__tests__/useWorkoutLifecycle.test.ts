@@ -548,3 +548,67 @@ test("an active superset owns the order, keeps a partner draft on undo and saves
   expect(weights$.deadlift_4.get()).toMatchObject({ working: 225, pr: 235, pr_status: "pending" });
   expect(cycle_state$.get().next_day).toBe(2);
 });
+
+describe("the first workout back after a break", () => {
+  const day = (ago: number) => {
+    const d = new Date(Date.now() - ago * 86_400_000);
+    return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+  };
+  const last = (ago: number, extra = {}) => ({ old: {
+    id: "old", user_id: "test-uid", date: day(ago), day: 2, week: 2, cycle: 2, completed_at: null, exercises: [], ...extra,
+  } });
+  beforeEach(() => {
+    seed();
+    cycle_state$.set({ id: "test-uid", cycle_number: 2, week_number: 2, next_day: 3, is_deload: false });
+  });
+
+  test("starts at week 1, day 1 and the plan carries on from there", () => {
+    workouts$.set(last(107));
+    const r = renderWorkout().current;
+    r.startWorkout();
+    expect(current_session$.get().data).toMatchObject({ cycle: 2, week: 1, day: 1 });
+    expect(current_session$.get().data.exercises[0].key).toBe("deadlift_4");
+    expect(cycle_state$.get()).toMatchObject({ id: "test-uid", cycle_number: 2, week_number: 1, next_day: 1 });
+    r.logSet(0, goodSet);
+    r.finishWorkout();
+    expect(cycle_state$.get()).toMatchObject({ cycle_number: 2, week_number: 1, next_day: 2 });
+  });
+
+  test("a prepared plan for the restarted day is accepted", () => {
+    workouts$.set(last(30));
+    const restarted = { cycle_number: 2, week_number: 1 as const, next_day: 1 as const, is_deload: false };
+    renderWorkout().current.startWorkout(regularPlan(restarted, "lb"), "lb");
+    expect(current_session$.get().data).toMatchObject({ week: 1, day: 1 });
+  });
+
+  test("a normal gap keeps the saved week and day", () => {
+    workouts$.set(last(3));
+    renderWorkout().current.startWorkout();
+    expect(current_session$.get().data).toMatchObject({ week: 2, day: 3 });
+    expect(cycle_state$.get()).toMatchObject({ week_number: 2, next_day: 3 });
+  });
+
+  test("another account's or a deleted workout does not count as training", () => {
+    workouts$.set({ ...last(3, { deleted: true }), theirs: { ...last(1).old, id: "theirs", user_id: "someone-else" },
+      mine: { ...last(40).old, id: "mine" } });
+    renderWorkout().current.startWorkout();
+    expect(current_session$.get().data).toMatchObject({ week: 1, day: 1 });
+  });
+});
+
+describe("a 10% drop at the end of a cycle", () => {
+  test("uses the lifter's plates for barbell lifts", () => {
+    seed();
+    cycle_state$.set({ id: "test-uid", cycle_number: 2, week_number: 3, next_day: 6, is_deload: false });
+    weights$.set({
+      squat_8: { exercise_key: "squat_8", working: 135, pr: 145, pr_status: "failed", fail_count: 1 },
+      ohp_4: { exercise_key: "ohp_4", working: 65, pr: 70, pr_status: "pending", fail_count: 0 },
+    });
+    const r = renderWorkout().current;
+    r.startWorkout();
+    r.logSet(0, { weight: 135, reps: 8, is_pr: false, failed: false, is_amrap: false });
+    r.finishWorkout((raw: number) => Math.round(raw / 5) * 5);
+    expect(cycle_state$.get()).toMatchObject({ cycle_number: 3, week_number: 1, next_day: 1 });
+    expect(weights$.squat_8.get()).toMatchObject({ working: 120, pr: 125 });
+  });
+});

@@ -33,7 +33,7 @@ import { ExerciseCard } from "../../src/components/ExerciseCard";
 import { RecordCelebration, dismissCelebration } from "../../src/components/RecordCelebration";
 import { BackupStatus } from "../../src/components/BackupStatus";
 import { NutritionCard } from "../../src/components/NutritionCard";
-import { useMeasures } from "../../src/hooks/useMeasures";
+import { useLoadFit, useMeasures } from "../../src/hooks/useMeasures";
 import { NutritionInput, CurrentSessionData } from "../../src/types";
 import { colors, fonts, spacing } from "../../src/theme";
 import { MS_PER_DAY, toDate } from "../../src/utils/date";
@@ -52,6 +52,7 @@ export default function TodayScreen() {
   const preparation = usePreparation(cycleState, base, !!currentSession);
   const [preparing, setPreparing] = useState(false);
   const { ready: platesReady, calculate } = usePlates(units);
+  const fit = useLoadFit();
   const nutritionData = useSelector(() => ({ ...nutrition$.get() })) as NutritionInput;
   const history = useWorkoutHistory();
   const today = useToday();
@@ -109,7 +110,7 @@ export default function TodayScreen() {
   const rows = source.exercises.map((lift, index) => {
     const key = scheduledKey(lift);
     const exercise = programDay.exercises.find(e => e.key === key);
-    const target = getTargetWeight(key, weights, cycleState, layoff.factor);
+    const target = getTargetWeight(key, weights, cycleState, layoff.factor, fit);
     const pending = pendingEntry(lift, index, position, target);
     const done = lift.sets.length >= targets[index];
     const load = display(done ? lift.sets[lift.sets.length - 1]?.weight ?? pending.load : pending.load);
@@ -141,6 +142,7 @@ export default function TodayScreen() {
                 EASING BACK · {daysSince} DAYS OFF
               </Text>
               <Text style={styles.inactivityBody}>
+                {layoff.restart && !currentSession ? "Your cycle restarts at Week 1, Day 1. " : ""}
                 Weights set to {layoffPct}% to ease back in safely (week{" "}
                 {layoff.weeksIn + 1} of {rampWeeks}). They ramp to 100%
                 automatically — log heavier if you feel good.
@@ -213,7 +215,7 @@ export default function TodayScreen() {
         {rows.map(({ key, lift, exercise, index, load, unavailable, done }) => {
           if (!exercise) return null;
           const target = liftTarget(exercise, {
-            history, cycle: cycleState, factor: layoff.factor, units, base, weights,
+            history, cycle: cycleState, factor: layoff.factor, fit, units, base, weights,
           });
           const paired = pairedLift(lift);
           const pair = pairing(source.pairs, key);
